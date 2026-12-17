@@ -1,0 +1,125 @@
+"""Regression gates for operational CI evidence truthfulness.
+
+The tests execute the scenario-output and adversarial-quality shell snippets,
+not only search for strings. GitHub-hosted end-to-end behavior must still be
+verified in the corresponding real Actions runs at an exact commit.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW_DIR = ROOT / ".github" / "workflows"
+SCENARIO_WORKFLOWS = ("external-validation.yml", "dogfood-regression.yml")
+
+
+def _workflow(filename: str) -> dict:
+    """Load a checked-in workflow using the project YAML dependency."""
+    with (WORKFLOW_DIR / filename).open("r", encoding="utf-8") as handle:
+        document = yaml.safe_load(handle)
+    assert isinstance(document, dict)
+    return document
+
+
+def _step(workflow: dict, job: str, name: str) -> dict:
+    """Get exactly one named workflow step, failing on duplicates."""
+    steps = workflow["jobs"][job]["steps"]
+    matches = [step for step in steps if step.get("name") == name]
+    assert len(matches) == 1, (job, name, len(matches))
+    return matches[0]
+
+
+@pytest.mark.parametrize("workflow_name", SCENARIO_WORKFLOWS)
+@pytest.mark.parametrize(
+    ("scenario", "expected_recommendation", "expected_exit"),
+    [
+        ("check_strict_block", "block", "1"),
+        ("check_advisory_allow", "allow", "0"),
+        ("mvp_manifest_allow", "allow", "0"),
+    ],
+)
+def test_scenario_output_reaches_actual_runner_file(
+    tmp_path: Path, workflow_name: str, scenario: str,
+    expected_recommendation: str, expected_exit: str,
+) -> None:
+    """The quoted heredoc must write through GITHUB_OUTPUT, not a literal path."""
+    workflow = _workflow(workflow_name)
+    script = _step(workflow, "matrix_consumer", "Load scenario")["run"]
+    assert script.count("${{ matrix.scenario }}") == 1
+    script = script.replace("${{ matrix.scenario }}", scenario)
+    output_file = tmp_path / "github_step_output"
+    env = {**os.environ, "GITHUB_OUTPUT": str(output_file)}
+
+    proc = subprocess.run(
+        ["bash", "-e", "-c", script],
+        cwd=ROOT, env=env, text=True, capture_output=True,
+        check=False, timeout=30,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    fields = dict(line.split("=", 1) for line in output_file.read_text().splitlines())
+    assert fields["expected_recommendation"] == expected_recommendation
+    assert fields["expect_exit_code"] == expected_exit
+    assert fields["mode"] in ("strict", "advisory")
+
+
+@pytest.mark.parametrize("workflow_name", SCENARIO_WORKFLOWS)
+def test_forged_evidence_regression_actually_runs(workflow_name: str) -> None:
+    """Exercise the actual checked-in adversarial quality-gate source."""
+    script = _step(
+        _workflow(workflow_name),
+        "forged_bundle_rejected",
+        "Assert adversarial bundle fails quality gate",
+    )["run"]
+    result = subprocess.run(
+        ["bash", "-e", "-c", script],
+        cwd=ROOT, text=True, capture_output=True,
+        check=False, timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "forged bundle correctly rejected" in result.stdout
+
+
+def test_tier2_failures_cannot_be_reported_as_qualification() -> None:
+    workflow = _workflow("native-backends.yml")
+    job = workflow["jobs"]["native-backend"]
+    assert job.get("continue-on-error", False) is False
+    installer = _step(workflow, "native-backend", "Install backend")
+    assert installer.get("continue-on-error", False) is False
+    cache = _step(workflow, "native-backend", "Cache cargo registry")
+    assert cache["uses"] == (
+        "actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830"
+    )
+    report = _step(
+        workflow, "native-backends-report",
+        "Report actual matrix qualification outcome",
+    )
+    assert report["env"]["MATRIX_RESULT"] == "${{ needs.native-backend.result }}"
+    assert 'if [ "${MATRIX_RESULT}" != "success" ]; then' in report["run"]
+    assert "exit 1" in report["run"]
+    assert workflow["jobs"]["native-backends-report"]["if"] == "always()"
+
+
+def test_pilot_dogfood_does_not_conflate_release_pin_or_upload_artifacts_twice() -> None:
+    workflow = _workflow("pilot-dogfood.yml")
+    job = workflow["jobs"]["external-consumer-simulation"]
+    steps = job["steps"]
+    actions = [step for step in steps if step.get("uses") == "./"]
+    assert len(actions) == 1
+    assert actions[0]["with"]["mode"] == "advisory"
+    assert actions[0]["with"]["emit-check"] == "false"
+    assert "OVK_PACKAGE_VERSION" not in workflow.get("env", {})
+    assert "OVK_PACKAGE_VERSION" not in job.get("env", {})
+    assert "development-checkout-${GITHUB_SHA}" in _step(
+        workflow, "external-consumer-simulation", "Collect pilot metrics"
+    )["run"]
+    assert "--evidence .verification/pilot-dogfood-bundle/ovk-evidence.json" in _step(
+        workflow, "external-consumer-simulation", "Collect pilot metrics"
+    )["run"]
+    assert len([step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@")]) == 1
