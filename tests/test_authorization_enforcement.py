@@ -112,7 +112,15 @@ def test_enforced_authorization_emits_v2_preview_fields() -> None:
     assert evidence.selected_backends
     assert evidence.execution_attempts is not None
     assert evidence.decision.get("routing_enforced") is True
-    assert evidence.decision.get("merge_recommendation") == "block"
+    assert evidence.decision.get("merge_recommendation") == "block", {
+        "decision": evidence.decision,
+        "backend_claims": [claim.model_dump(mode="json") for claim in evidence.backend_claims],
+        "selected_backends": evidence.selected_backends,
+        "attempts": [
+            item.model_dump(mode="json") if hasattr(item, "model_dump") else item
+            for item in (evidence.execution_attempts or [])
+        ],
+    }
 
 
 def test_authorization_timeout_yields_review() -> None:
