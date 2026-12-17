@@ -2,9 +2,9 @@
 
 Living release/adoption status for Open Verification Kernel.
 
-**Last reviewed:** 2026-08-26
+**Last reviewed against live GitHub release/ref endpoints:** 2026-12-17
 
-**Current judgment:** `1.3.0-rc.1` is an **engineering release candidate after the merge of final technical-closure PR #23**. It is not yet an attributable `v1.3.0-rc.1` release. The last previously signed immutable release remains `v1.2.1`; evidence from that tag must not be re-attributed to the RC source tree. The exact RC source identity is the final post-documentation candidate SHA that passes the complete exact-head development matrix; later movement of `main` does not redefine or authorize that candidate.
+**Current judgment:** `1.3.0-rc.1` is an **engineering release candidate after the merge of final technical-closure PR #23**. It is not yet an attributable `v1.3.0-rc.1` release. The latest publicly published GitHub Release is `v1.2.1`, published July 23, 2026. Its annotated tag was independently read back with GitHub `verification.verified=false` (`reason=unsigned`), and the Release has `immutable=false`; earlier prose describing it as signed and immutable was incorrect. Its historical outputs and source must not be re-attributed to the RC source tree. The exact RC source identity is the final post-documentation candidate SHA that passes the complete exact-head development matrix; later movement of `main` does not redefine or authorize that candidate.
 
 The authoritative publication procedure is [RELEASE.md](RELEASE.md). The evidence threshold is [ATTRIBUTABLE_PUBLICATION.md](ATTRIBUTABLE_PUBLICATION.md). The generated TCB is [TRUSTED_COMPUTING_BASE.md](TRUSTED_COMPUTING_BASE.md).
 
@@ -120,11 +120,11 @@ Safe recovery after a partial PyPI/GitHub failure is allowed only when existing 
 | Mode | Recommendation |
 |---|---|
 | Local/demo | Appropriate for inspecting supported lanes, assumptions, and artifacts |
-| Advisory Action | Appropriate for pilots when pinned to an immutable released tag/commit and outputs are adjudicated |
+| Advisory Action | Development evaluation only until installer identity, ref governance, exact source coverage and output scope are independently qualified; pin source commits and preserve nonblocking behavior |
 | Strict required check | Repository-specific only after trusted inputs and empirical calibration for the intended lane |
 | General production-stable enforcement | **Not claimed** |
 
-Until an attributable `v1.3.0-rc.1` release exists, do not present that tag as a live install pin. Historical `v1.2.1` remains a separate immutable release with its own source and signing evidence.
+Until an attributable `v1.3.0-rc.1` release exists, do not present that tag as a live install pin. Historical `v1.2.1` is a distinct, **unsigned and non-immutable** GitHub release. Any available source/artifact digests require their own provenance validation; they do not establish the identity or authorization of an unpublished RC.
 
 ## Remaining external/maintainer evidence for the RC
 

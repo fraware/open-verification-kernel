@@ -4,7 +4,7 @@
     {
       "id": "check_strict_block",
       "kind": "action_check",
-      "description": "Strict mode blocks when secrets appear in untrusted CI context",
+      "description": "Strict mode blocks the unsafe CI-secrets fixture independently of GitHub Check publication",
       "mode": "strict",
       "changed_files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
       "expected_recommendation": "block",
@@ -12,17 +12,17 @@
       "action_inputs": {
         "use-check": "true",
         "changed-files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
-        "emit-check": "true"
+        "emit-check": "false"
       }
     },
     {
       "id": "check_advisory_allow",
       "kind": "action_ci",
-      "description": "Advisory mode allows preserved gate metadata",
+      "description": "Advisory self-protection with missing required-check metadata remains unresolved; historical scenario identifier is retained for compatibility.",
       "mode": "advisory",
       "changed_files": "examples/no_agent_self_approval/changed_files_workflow.txt",
       "metadata": "examples/no_agent_self_approval/metadata_missing_required_checks.json",
-      "expected_recommendation": "allow",
+      "expected_recommendation": "require_human_review",
       "expect_exit_code": 0,
       "action_inputs": {
         "use-check": "false",
@@ -71,7 +71,7 @@
     {
       "id": "check_strict_emit_check",
       "kind": "action_check",
-      "description": "Strict mode with emit-check blocks and requires check emission",
+      "description": "Strict mode blocks the unsafe synthetic fixture and refuses requested unbound Check publication; live source-bound publication is separately unqualified.",
       "mode": "strict",
       "changed_files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
       "expected_recommendation": "block",
@@ -80,7 +80,8 @@
         "use-check": "true",
         "changed-files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
         "emit-check": "true"
-      }
+      },
+      "expected_check_emitted": false
     }
   ]
 }

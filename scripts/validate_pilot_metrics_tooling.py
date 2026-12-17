@@ -26,9 +26,11 @@ def validate_pilot_dogfood_workflow() -> list[str]:
     if not PILOT_DOGFOOD_WORKFLOW.exists():
         return ["missing .github/workflows/pilot-dogfood.yml"]
     text = PILOT_DOGFOOD_WORKFLOW.read_text(encoding="utf-8")
-    for needle in ("OVK_PACKAGE_VERSION", "collect_pilot_metrics.py", "workflow_dispatch", "schedule:"):
+    for needle in ("development-checkout-${GITHUB_SHA}", "collect_pilot_metrics.py", "workflow_dispatch", "schedule:"):
         if needle not in text:
             failures.append(f"pilot-dogfood workflow missing required wiring: {needle}")
+    if "OVK_PACKAGE_VERSION" in text:
+        failures.append("checkout dogfood must not claim a separately installed release")
     if "external_oss_ci_secrets.json" not in text:
         failures.append("pilot-dogfood workflow should reference external_oss_ci_secrets manifest")
     return failures

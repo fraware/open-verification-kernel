@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 
 from ovk.core.adapter_runtime import execute_obligations
+from ovk.core.execution_budget import LocalSubprocessWorker
 from ovk.core.evidence_integrity import compute_evidence_digest
 from ovk.core.evidence_verifier import verify_evidence_semantics
 from ovk.core.routing_pipeline import build_authoritative_routing_plan
@@ -87,7 +88,9 @@ def test_partial_coverage_requires_explicit_bound_acceptance_for_primary() -> No
     assert any(item.required for item in accepted_plan.routing_by_instance[accepted_instance].selected)
 
 
-def test_nondefault_bound_coverage_policy_replays_through_v3_evidence() -> None:
+def test_nondefault_bound_coverage_policy_replays_through_v3_evidence(monkeypatch) -> None:
+    # Bounded deterministic semantics, independent of host sandbox availability.
+    monkeypatch.setattr("ovk.core.adapter_runtime.production_backend_worker", LocalSubprocessWorker)
     evidence = execute_obligations(
         [
             {

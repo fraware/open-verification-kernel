@@ -323,7 +323,7 @@ Consumers should trust only the Publish workflow path, exact immutable tag ident
 
 ## Historical release evidence
 
-Historical releases such as `v1.2.1` remain immutable and retain their original evidence. Their workflow runs, release artifacts, and Sigstore identities are historical facts, not evidence for `v1.3.0-rc.1`.
+Historical releases such as `v1.2.1` retain separately dated source and artifact records, but immutability and signature status must be verified from live endpoints. On 2026-12-17, GitHub reported the `v1.2.1` annotated tag as **unsigned** (`verification.verified=false`) and its GitHub Release as **non-immutable** (`immutable=false`). Those historical records do not authorize any future `v1.3.0-rc.1` evidence or provenance claim.
 
 Independent consumer repositories currently used by the consumer-pin workflow are:
 

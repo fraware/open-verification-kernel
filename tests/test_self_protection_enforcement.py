@@ -10,6 +10,7 @@ import pytest
 from ovk.adapters.self_protection import build_self_protection_registry
 from ovk.core.adapter_runtime import execute_obligations
 from ovk.core.backend_control_plane import BackendControlPlane
+from ovk.core.execution_budget import LocalSubprocessWorker
 from ovk.core.execution_models import ExecutionBudget, ExecutionContext
 from ovk.core.models import MergeRecommendation, VerificationStatus
 from ovk.core.router import RoutingConfig, route_obligation
@@ -52,7 +53,9 @@ def test_missing_base_metadata_is_unknown_coverage() -> None:
     assert any("before" in warning for warning in obligation.coverage.warnings)
 
 
-def test_enforced_self_protection_blocks_gate_removal() -> None:
+def test_enforced_self_protection_blocks_gate_removal(monkeypatch) -> None:
+    # Bounded deterministic semantics, independent of host sandbox availability.
+    monkeypatch.setattr("ovk.core.adapter_runtime.production_backend_worker", LocalSubprocessWorker)
     data = _load_example("input_gate_removed.json")
     evidence_items = execute_obligations(
         [{"lane": "self_protection", "input": data, "intent_id": "agent-cannot-disable-own-ci-gate"}],

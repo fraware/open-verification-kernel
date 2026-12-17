@@ -16,6 +16,7 @@ from ovk.core.backend_control_plane import BackendControlPlane
 from ovk.core.ci_secrets_compiler import COMPILER_ID as CI_SECRETS_COMPILER_ID
 from ovk.core.ci_secrets_compiler import compile_ci_secrets_obligation
 from ovk.core.deployment_compiler import compile_deployment_obligation
+from ovk.core.execution_budget import LocalSubprocessWorker
 from ovk.core.execution_models import BackendSelection, ExecutionBudget, ExecutionContext, NormalizedBackendResult
 from ovk.core.infrastructure_compiler import COMPILER_ID as INFRA_COMPILER_ID
 from ovk.core.infrastructure_compiler import compile_infrastructure_obligation
@@ -242,7 +243,9 @@ def test_shadow_keeps_legacy_authoritative_for_infrastructure() -> None:
     assert shadow.get("legacy_authoritative") is True
 
 
-def test_enforced_infrastructure_blocks_public_sensitive() -> None:
+def test_enforced_infrastructure_blocks_public_sensitive(monkeypatch) -> None:
+    # Bounded deterministic semantics, independent of host sandbox availability.
+    monkeypatch.setattr("ovk.core.adapter_runtime.production_backend_worker", LocalSubprocessWorker)
     data = _load("examples/infrastructure_exposure/input_public_sensitive_resource.json")
     evidence_items = execute_obligations(
         [{"lane": "infrastructure", "input": data, "intent_id": "no-public-sensitive-resource"}],
@@ -259,7 +262,9 @@ def test_enforced_infrastructure_blocks_public_sensitive() -> None:
     assert "infrastructure-deterministic" in (evidence.selected_backends or [])
 
 
-def test_enforced_ci_secrets_blocks_exposure() -> None:
+def test_enforced_ci_secrets_blocks_exposure(monkeypatch) -> None:
+    # Bounded deterministic semantics, independent of host sandbox availability.
+    monkeypatch.setattr("ovk.core.adapter_runtime.production_backend_worker", LocalSubprocessWorker)
     data = _load("examples/ci_secrets/input_secrets_exposed.json")
     evidence_items = execute_obligations(
         [{"lane": "ci_secrets", "input": data}],
@@ -295,7 +300,9 @@ def test_enforced_untrusted_deployment_skipped_approval_requires_review() -> Non
     assert (evidence.selected_backends or []) == []
 
 
-def test_enforced_pass_cases() -> None:
+def test_enforced_pass_cases(monkeypatch) -> None:
+    # Bounded deterministic semantics, independent of host sandbox availability.
+    monkeypatch.setattr("ovk.core.adapter_runtime.production_backend_worker", LocalSubprocessWorker)
     cases = [
         (
             "infrastructure",

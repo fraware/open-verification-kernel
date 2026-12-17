@@ -6,8 +6,10 @@ from ovk.core.native_backend_probe import TIER1_NATIVE_EXECUTION_BACKENDS, probe
 
 requires_native_ci = pytest.mark.skipif(
     not os.environ.get("OVK_NATIVE_BACKEND"),
-    reason="native backend probes run in tier-1 workflow with explicit backend install",
+    reason="native backend probes run in explicit backend installation workflows",
 )
+
+TIER2_QUALIFICATION_BACKENDS = frozenset({"tla+", "kani", "dafny", "verus", "lean", "alloy"})
 
 
 def _assert_backend(backend: str) -> None:
@@ -19,8 +21,15 @@ def _assert_backend(backend: str) -> None:
             f"runtime={result.runtime_status}, oracle={result.oracle_status}"
             + (f", detail={result.detail}" if getattr(result, "detail", None) else "")
         )
-        if result.binary_present and backend in TIER1_NATIVE_EXECUTION_BACKENDS:
-            assert result.used_native_binary, f"{backend} detected {result.binary_name} but did not report native use"
+        assert result.binary_present, f"{backend}: required native binary {result.binary_name} is absent"
+        if backend == "cedar":
+            assert result.version_probe_passed is True, result.detail
+            assert not result.used_native_binary, "Cedar probe must not claim policy evaluation"
+        if backend in TIER1_NATIVE_EXECUTION_BACKENDS or backend in TIER2_QUALIFICATION_BACKENDS:
+            assert result.used_native_binary, (
+                f"{backend}: installed {result.binary_name}, but the adapter did not execute it; "
+                "deterministic contract agreement is not native qualification"
+            )
 
 
 @requires_native_ci

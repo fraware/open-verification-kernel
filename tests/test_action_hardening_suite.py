@@ -102,7 +102,7 @@ def test_scenarios_manifest_covers_required_ids() -> None:
     assert required <= set(_scenario_map())
 
 
-def test_fork_pr_blocks_untrusted_secrets_and_skips_emit_without_token(
+def test_fork_pr_blocks_untrusted_secrets_and_refuses_emit_without_token(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     scenario = _scenario_map()["fork_pr"]
@@ -137,7 +137,7 @@ def test_fork_pr_blocks_untrusted_secrets_and_skips_emit_without_token(
             meta.head_sha,
         ],
     ):
-        assert emit_main() == 0
+        assert emit_main() == 1
     assert "missing GITHUB_TOKEN" in capsys.readouterr().out
 
 
