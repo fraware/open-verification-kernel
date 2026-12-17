@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 
 import pytest
 
@@ -15,7 +14,8 @@ ROOT = "b" * 40
 GITHUB = "c" * 40
 WORKFLOWS = "d" * 40
 RAW = b"jobs:\n  check:\n    steps:\n      - run: echo ok\n"
-BLOB = hashlib.sha1(f"blob {len(RAW)}\\0".encode() + RAW, usedforsecurity=False).hexdigest()
+# Independently computed with git hash-object --stdin for RAW.
+BLOB = "8f4aebc7309d1dde930e22164df3fbe80f35f588"
 
 
 def _fixture(monkeypatch):

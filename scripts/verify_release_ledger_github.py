@@ -282,7 +282,7 @@ def _read_consumer_workflows_at_commit(repository: str, commit_sha: str) -> dict
             raise RuntimeError(f"invalid consumer workflow blob encoding: {path}") from exc
         # Git uses SHA-1 object identifiers in this 40-hex repository contract.
         # This checks object consistency, not independent signer authentication.
-        header = f"blob {len(raw)}\\0".encode("ascii")
+        header = f"blob {len(raw)}".encode("ascii") + bytes([0])
         if len(raw) != entry["size"] or hashlib.sha1(header + raw, usedforsecurity=False).hexdigest() != oid:
             raise RuntimeError(f"consumer workflow blob content mismatch: {path}")
         workflows[path] = raw
