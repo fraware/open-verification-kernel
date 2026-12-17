@@ -116,3 +116,5 @@ semantics are profile assumptions, the HMAC key is public, runtime fingerprints
 are synthetic, and fresh target evaluation uses the same checker. It is not
 independent external adoption, a historical certificate oracle, or evidence of
 production soundness. Exclude these cases from any confirmatory partition.
+
+The dedicated Assurance Product Qualification workflow executes the transport regression tests directly on the recorded PR head, in addition to the demonstration. Full CI on this older research base is still a separate gate; no recovery-branch fixes are implicitly imported.
