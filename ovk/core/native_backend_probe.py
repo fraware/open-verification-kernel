@@ -35,6 +35,7 @@ class NativeBackendProbeResult:
     binary_present: bool
     used_native_binary: bool
     detail: str | None = None
+    version_probe_passed: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -166,6 +167,8 @@ def _probe_cedar(fixture_path: str) -> NativeBackendProbeResult:
         binary_name="cedar",
         binary_present=bool(probe.get("binary_present")),
         used_native_binary=False,
+        detail=str(probe.get("reason") or ""),
+        version_probe_passed=probe.get("status") == "pass",
     )
 
 

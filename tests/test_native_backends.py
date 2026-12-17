@@ -22,6 +22,9 @@ def _assert_backend(backend: str) -> None:
             + (f", detail={result.detail}" if getattr(result, "detail", None) else "")
         )
         assert result.binary_present, f"{backend}: required native binary {result.binary_name} is absent"
+        if backend == "cedar":
+            assert result.version_probe_passed is True, result.detail
+            assert not result.used_native_binary, "Cedar probe must not claim policy evaluation"
         if backend in TIER1_NATIVE_EXECUTION_BACKENDS or backend in TIER2_QUALIFICATION_BACKENDS:
             assert result.used_native_binary, (
                 f"{backend}: installed {result.binary_name}, but the adapter did not execute it; "
