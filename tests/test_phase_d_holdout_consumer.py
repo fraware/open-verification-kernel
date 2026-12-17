@@ -74,4 +74,13 @@ def test_consumer_pin_requires_40_hex_not_tag() -> None:
     assert SHA.fullmatch("a" * 40)
     assert SHA.fullmatch("v1.2.1") is None
     assert SHA.fullmatch("a" * 39) is None
-    assert "forbidden uses: ./" in text
+    import pytest
+    from scripts.verify_consumer_workflow_pins import validate_workflow_pins
+
+    raw = (
+        "jobs:\n  check:\n    steps:\n"
+        "      - uses: fraware/open-verification-kernel@" + "a" * 40 + "\n"
+        "      - uses: ./local\n"
+    ).encode()
+    with pytest.raises(ValueError, match="local action/workflow reference prohibited"):
+        validate_workflow_pins({".github/workflows/test.yml": raw}, "a" * 40)
