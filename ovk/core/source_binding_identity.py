@@ -78,8 +78,8 @@ def _actual_parents(commit: str) -> list[str]:
 def require_bound_merge_preview_subject(
     *, receipt_path: Path, diff_path: Path, event_path: Path,
     repo: str, head_sha: str, base_sha: str | None,
-) -> None:
-    """Fail closed unless all locally observed source identities agree."""
+) -> bytes:
+    """Return the exact validated diff snapshot, or reject inconsistent source identities."""
     receipt = _read_object(receipt_path)
     event = _read_object(event_path)
     if receipt.get("schema_version") != SCHEMA or receipt.get("event_name") != "pull_request":
@@ -138,3 +138,4 @@ def require_bound_merge_preview_subject(
     )
     if expected != observed:
         raise SourceSubjectMismatch("input diff differs from independently reconstructed Git comparison")
+    return observed

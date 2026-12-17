@@ -67,6 +67,8 @@ a trusted-runner attestation, a proof of source-to-model fidelity, or
 authorization to publish a controlling Check. The review branch is
 unqualified until executable regressions and full integration CI succeed.
 
+The source-bound CLI compiles the returned validated byte snapshot rather than reading the diff independently before or after validation. Event and runner authenticity are still separate assumptions.
+
 ## Integrated advisory boundary
 
 The integrated review candidate refuses all strict composite Action invocations before installation or verification, and disables GitHub Check and PR-comment publication for every route. The default source-bound PR job summary remains informational. Direct CLI strict fixture refutations are tested independently. The receipt and summary are reserved generated outputs, cleared before execution, and the raw source diff is not uploaded. No production authorization follows from local structural reconstruction.

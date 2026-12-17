@@ -78,8 +78,8 @@ def merge_pr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     }
 
 
-def validate(case: dict) -> None:
-    require_bound_merge_preview_subject(
+def validate(case: dict) -> bytes:
+    return require_bound_merge_preview_subject(
         receipt_path=case["receipt"],
         diff_path=case["diff"],
         event_path=case["event"],
@@ -90,7 +90,7 @@ def validate(case: dict) -> None:
 
 
 def test_real_pr_subject_receipt_and_context_agree(merge_pr: dict) -> None:
-    validate(merge_pr)
+    assert validate(merge_pr) == merge_pr["diff"].read_bytes()
     ordinary = build_repository_context(
         changed_files=["example.py"], github_event_path=merge_pr["event"],
         repo="pilot/repo", head_sha=merge_pr["merge"],
@@ -147,7 +147,13 @@ def test_mismatched_source_materials_fail_closed(merge_pr: dict, mutation: str) 
         validate(case)
 
 
-def test_cli_emits_observed_merge_subject_and_keeps_event_pr_head(merge_pr: dict, tmp_path: Path) -> None:
+def test_cli_emits_observed_merge_subject_and_keeps_event_pr_head(
+    merge_pr: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def reject_unvalidated_read(*args, **kwargs):
+        raise AssertionError("source-bound CLI must use the validated byte snapshot")
+
+    monkeypatch.setattr("ovk.cli.load_diff_or_changed_files", reject_unvalidated_read)
     output = tmp_path / "outputs"
     outcome = CliRunner().invoke(
         app, [

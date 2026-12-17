@@ -734,8 +734,9 @@ def check(
     """Infer, compile, and verify affected lanes for a PR diff."""
     enforce_exit = strict or not advisory
     input_path = diff or changed_files
-    files, diff_text = load_diff_or_changed_files(input_path)
-    if source_binding is not None:
+    if source_binding is None:
+        files, diff_text = load_diff_or_changed_files(input_path)
+    else:
         if input_path is None or github_event is None:
             raise typer.BadParameter("source binding requires an input file and GitHub PR event")
         # A valid Git merge preview can have an empty diff. The byte-level
@@ -746,8 +747,10 @@ def check(
             require_bound_merge_preview_subject,
         )
 
+        from ovk.core.diff_parser import extract_changed_paths, is_unified_diff
+
         try:
-            require_bound_merge_preview_subject(
+            observed = require_bound_merge_preview_subject(
                 receipt_path=source_binding,
                 diff_path=input_path,
                 event_path=github_event,
@@ -755,6 +758,12 @@ def check(
                 head_sha=head_sha,
                 base_sha=base_sha,
             )
+            # Compile the exact validated byte snapshot; do not reopen the diff.
+            decoded = observed.decode("utf-8")
+            if decoded and not is_unified_diff(decoded):
+                raise SourceSubjectMismatch("validated input is not a supported unified diff")
+            files = extract_changed_paths(decoded)
+            diff_text = decoded if decoded else None
         except (SourceSubjectMismatch, OSError, ValueError) as exc:
             raise typer.BadParameter(f"refusing unbound evidence subject: {exc}") from exc
     meta = read_json_file(metadata) if metadata else None
