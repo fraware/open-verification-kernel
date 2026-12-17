@@ -1,0 +1,120 @@
+# Predecessor-bound guarantee transport admission
+
+**Status:** research implementation; non-controlling; no independently established
+soundness theorem. Implementation: `ovk/core/guarantee_transport.py`.
+
+## Claim boundary
+
+`GuaranteeAssuranceSnapshot.status == established` represents establishment of
+the *typed Protected Effect machine assertion* under OVK's extraction/checking
+model. `GuaranteeSpec.statement` is descriptive metadata. A snapshot status is
+not a formal proof of the entire English declaration.
+
+An additional, different assertion is needed for *guarantee-definition
+continuity*: whether a predecessor's durable guarantee and its signed evidence
+have been carried into the target context without silently redefining the
+guarantee. This is what the new admission function checks.
+
+## Function contract
+
+`evaluate_guarantee_transport_admission(source, target, guarantee_id,
+source_spec, target_spec, source_evidence, target_evidence, signature_key)`
+returns
+`GuaranteeTransportAdmission(eligible, reason_codes, ...)`.
+
+A successful result is conditional on supplied snapshots being authentic
+outputs of the OVK evidence-admission machinery. In particular, it checks:
+
+1. Structurally consistent source and target snapshots and the same repository.
+2. Exact immediate-predecessor revision linkage.
+3. Independently supplied source and target `GuaranteeSpec` declarations
+   matching their own snapshot definition digests, typed machine-claim fields,
+   descriptive statements, and dependency lists.
+4. Identical policy digests and identical full `GuaranteeSpec` definition
+   digests for the selected stable guarantee ID.
+5. Unique bound Protected Effect identity, identical semantic-support digests,
+   and unchanged typed machine claim.
+6. A freshly established predecessor and target establishment specifically from
+   **reused** evidence. The current v1 admission scope is dependency-free:
+   one pair of PE records cannot justify the transitive dependency closure.
+   Both evidence records must also match their snapshots' base/head and IR
+   identity fields.
+7. Supplied evidence digests matching the source and target snapshot records,
+   typed PASS claims, supported schemas, complete integrity envelopes,
+   expected checker identity/version, complete signed coverage,
+   non-controlling decision scope, and signature/input-digest integrity.
+8. Exact semantic-artifact identity and signed direct reuse lineage from the
+   target reissue artifact to the supplied predecessor evidence digest.
+
+A rejected admission is **neither an INVALID proof nor a counterexample** to
+the target claim. Fresh target verification could independently establish the
+target machine assertion.
+
+## Important boundaries
+
+This function does not determine whether a prior formal proof remains
+semantically admissible under an independently specified target native verifier.
+In particular, it does not prove extraction completeness, checker soundness,
+the adequacy of human intent, environmental correspondence, or global repair
+minimality. It recomputes both supplied `GuaranteeSpec` digests and cross-checks
+the recorded claim fields, yet it does not independently establish that these
+declarations were selected from the governing repository manifest at the
+specified source and target revisions. Both declaration authority and the
+snapshot producer remain external trust assumptions; evidence and snapshot
+signatures alone are insufficient to authenticate them. The manifest governance,
+extractor, snapshot producer, and signer need distinct validity arguments.
+
+The function checks direct source-to-target evidence lineage. A cache returning
+an evidence record reissued from an older ancestor is conservatively rejected
+unless the caller supplies a directly linked predecessor. General transitive
+evidence ancestry is out of scope. In v1, even directly linked reissues of a
+previously reused source are conservatively deferred until a separate chain
+validation contract exists. Dependencies are likewise deferred even if their
+current typed claims are established; a root digest commits to dependency names,
+not the definitions and evidence of the entire closure. The result explicitly
+sets `production_reliance_authorized=false`.
+
+It does not replay expiry/revocation checks for an arbitrary evaluation time.
+The target reuse decision is a signed *historical* admission record. Any future
+live authorization must check temporal applicability under a specified
+current-time relying policy. The function is not wired to the deployment gate.
+
+**Do not equate `eligible=True` with the abstract RTK theorem
+`Applicable(E0, q1, C1, P)`.** That implication is an unproved refinement
+obligation depending on the validity of the concrete extractor, verifier,
+binding and policy abstractions.
+
+## Positive and negative tests
+
+`tests/test_guarantee_assurance_state.py` exercises direct signed reuse and
+conservative rejection on changed guarantee definition or assumptions,
+missing signature key, altered evidence digests or reuse lineage, revision
+discontinuity, supplied-declaration/snapshot inconsistencies, mismatched signed
+semantic artifacts, and conflation of fresh evidence with reused evidence.
+
+The PR guard still evaluates the active base manifest and reviews proposed
+changes separately; the new research function preserves that existing
+protection. Confirmation on independent repository-native evidence and
+paired verifier-cost measurements belong to a prospective experiment
+(#177), not to this implementation test.
+
+## Git-backed reviewer demonstration (development only)
+
+Run `python scripts/demo_guarantee_transport.py --output-dir /path/to/empty/output`.
+The script creates actual Git commits with a supported FastAPI route and an
+explicit committed guarantee declaration, then compares three independent child
+revisions and a revoked-evidence control. It preserves a Git bundle, full
+source and target IR/snapshots/evidence, reuse decisions and a concise reviewer
+report. The expected positive case is an unrelated documentation change; a
+changed declaration with the same PE slice retains the current typed PASS but
+rejects historical definition transport. A removed guard requires fresh
+verification and yields a modeled violation. Revocation of the source record
+requires fresh evaluation even for the otherwise reusable target.
+
+This is a fixed, disclosed development fixture. The guard, sink and loader
+semantics are profile assumptions, the HMAC key is public, runtime fingerprints
+are synthetic, and fresh target evaluation uses the same checker. It is not
+independent external adoption, a historical certificate oracle, or evidence of
+production soundness. Exclude these cases from any confirmatory partition.
+
+The dedicated Assurance Product Qualification workflow executes the transport regression tests directly on the recorded PR head, in addition to the demonstration. Full CI on this older research base is still a separate gate; no recovery-branch fixes are implicitly imported.
