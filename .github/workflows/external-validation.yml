@@ -9,6 +9,12 @@ on:
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/external-validation.yml'
+      - '.github/workflows/dogfood-regression.yml'
+      - 'benchmarks/external_validation/scenarios.json'
+      - 'tests/test_operational_workflow_contract.py'
 
 permissions:
   contents: read
@@ -39,6 +45,7 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
           scenarios = json.loads(Path("benchmarks/external_validation/scenarios.json").read_text())
@@ -46,7 +53,7 @@ jobs:
           match = next(s for s in scenarios["scenarios"] if s["id"] == target)
 
           def emit(name: str, value: str) -> None:
-              with open("${GITHUB_OUTPUT}", "a", encoding="utf-8") as handle:
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
                   handle.write(f"{name}={value}\n")
 
           emit("mode", match.get("mode", "advisory"))
@@ -125,9 +132,10 @@ jobs:
         run: |
           python - <<'PY'
           from ovk.core.evidence_quality import build_evidence_quality_report
+          from pathlib import Path
           from ovk.core.json_io import read_json_file
           from ovk.core.models import EvidenceBundle
-          bundle = EvidenceBundle.model_validate(read_json_file("examples/evidence_quality/adversarial_allow_with_fail.json"))
+          bundle = EvidenceBundle.model_validate(read_json_file(Path("examples/evidence_quality/adversarial_allow_with_fail.json")))
           assert not build_evidence_quality_report(bundle).passed
           print("forged bundle correctly rejected")
           PY
@@ -138,7 +146,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Document release pin consumer path
         run: |
-          echo "Fork consumers should pin: uses: fraware/open-verification-kernel@v1.2.0"
+          echo "Local regression is not independent consumer verification; a historical v1.2.1 tag does not authenticate source"
           test -f examples/github_workflows/external_consumer.yml
 
   attestation_smoke:
