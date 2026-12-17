@@ -36,10 +36,7 @@ evidence only** in the Action:
   `recommendation=require_human_review`, and `exit_code=2` for any
   manifest input, even if the selected manifest's own scoped verifier reports
   `allow`. The same Action-level downgrade applies to any caller-supplied
-  `changed-files` diff. Only the internally prepared default change input
-  retains its scoped decision in Action outputs; neither form of unbound input
-  grants an `allow` output suitable for downstream PR approval.
-  The selected input's own result remains in local advisory artifacts.
+  `changed-files` diff. All source-wide Action outputs remain unresolved, including the internally prepared default change input. Fresh quality-checked observations are exported separately via `local_*` fields; none grants downstream PR approval.
 - All reserved top-level Action outputs are invalidated before installation
   (including if package installation fails and uploads run with `always()`).
   Manifest mode deletes any prior source receipt/handoff and refuses a
@@ -69,6 +66,10 @@ This adds a local structural cross-check, not an authenticated event,
 a trusted-runner attestation, a proof of source-to-model fidelity, or
 authorization to publish a controlling Check. The review branch is
 unqualified until executable regressions and full integration CI succeed.
+
+## Integrated advisory boundary
+
+The integrated review candidate refuses all strict composite Action invocations before installation or verification, and disables GitHub Check and PR-comment publication for every route. The default source-bound PR job summary remains informational. Direct CLI strict fixture refutations are tested independently. The receipt and summary are reserved generated outputs, cleared before execution, and the raw source diff is not uploaded. No production authorization follows from local structural reconstruction.
 
 ## Important limitations
 

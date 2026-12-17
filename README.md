@@ -95,9 +95,11 @@ ovk repair-suggest --evidence ovk-evidence.json
 
 ---
 
-## Quick start
+## Quick start (local development snapshot)
 
 **Requirements:** Python 3.10+
+
+These commands clone current, unreleased development `main`. They are for local inspection and experimentation; they do **not** install an attributable published release or qualify a strict production gate.
 
 ```bash
 git clone https://github.com/fraware/open-verification-kernel.git
@@ -129,7 +131,7 @@ Installation, package, optional-solver, and signing paths: [docs/INTEGRATION.md]
 
 ## GitHub Actions — historical, advisory-only source example
 
-**There is no published `v1.3.0-rc.1` release.** The last public GitHub Release (`v1.2.1`) has an unsigned tag and is not marked immutable. The following SHA-pinned, **read-only legacy** example is for consented local experimentation only. Its source-to-PR binding, installation fallback and security coverage are not independently qualified for relying decisions. Do not configure it as a required check.
+**`v1.3.0-rc.1` is not published or tagged.** The last public GitHub Release (`v1.2.1`) has an unsigned tag and is not marked immutable. The following SHA-pinned, **read-only legacy** example is for consented local experimentation only. Its source-to-PR binding, installation fallback and security coverage are not independently qualified for relying decisions. Do not configure it as a required check. The historical Action falls back to its checkout if a requested distribution install fails. This example deliberately uses the exact historical source commit without requesting a separate distribution version. The development fail-closed installer is unreleased.
 
 ```yaml
 name: OVK exploratory PR observation
@@ -157,7 +159,7 @@ jobs:
           post-comment: "false"
 ```
 
-For the unreleased source-binding and scoped-report corrections see draft [#228](https://github.com/fraware/open-verification-kernel/pull/228). Promotion to strict/relying usage remains blocked by [#25](https://github.com/fraware/open-verification-kernel/issues/25) and [the independent-review gate](https://github.com/fraware/open-verification-kernel/issues/230).
+The integrated review candidate combines operational recovery and source-scoped advisory reporting, with all source-wide authorization outputs unresolved and publication disabled. For the unreleased source-binding and scoped-report corrections see draft [#228](https://github.com/fraware/open-verification-kernel/pull/228). Promotion to strict/relying usage remains blocked by [#25](https://github.com/fraware/open-verification-kernel/issues/25) and [the independent-review gate](https://github.com/fraware/open-verification-kernel/issues/230).
 
 Copy a full consumer example: [`examples/github_workflows/external_consumer.yml`](examples/github_workflows/external_consumer.yml)
 

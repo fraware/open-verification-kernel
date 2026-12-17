@@ -21,7 +21,7 @@ EXAMPLES = [
 def test_public_readme_marks_published_source_and_legacy_fallback() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert HISTORICAL_SOURCE in readme
-    assert 'OVK_PACKAGE_VERSION: "1.2.1"' in readme
+    assert 'OVK_PACKAGE_VERSION: "1.2.1"' not in readme  # source-only historical example
     assert "v1.3.0-rc.1" in readme
     assert "not published or tagged" in readme
     assert "Action falls back to its checkout" in readme

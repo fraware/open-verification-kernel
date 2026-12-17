@@ -50,7 +50,7 @@ ovk pilot
 python scripts/external_smoke_checklist.py
 ```
 
-Before tagging, require the branch candidate itself to pass CI, Repro baseline, Native Backends Tier 1, and Native Backends Tier 1b. These development gates detect defects before the immutable tag is created. Release authorization later requires new tag-bound runs and does not reuse PR runs.
+Before tagging, require the integrated branch candidate itself to pass CI, Repro baseline, Native Backends Tier 1, and Native Backends Tier 1b. Independently review the advisory-only Action boundary and source-binding reconstruction; no strict Action enforcement or live Check/comment publication is qualified. Tier 2 remains optional and explicitly unqualified. These development gates detect defects before the immutable tag is created. Release authorization later requires new tag-bound runs and does not reuse PR runs.
 
 Version surfaces must agree exactly:
 
