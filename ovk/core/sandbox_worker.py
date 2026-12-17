@@ -125,9 +125,11 @@ def build_bwrap_argv(
     for root in ("/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc"):
         if Path(root).exists():
             argv.extend(["--ro-bind", root, root])
-    python_root = Path(sys.prefix)
-    if python_root.exists() and str(python_root) not in {"/usr", "/"}:
-        argv.extend(["--ro-bind", str(python_root), str(python_root)])
+    # A venv executable may link to the base interpreter and standard library.
+    # Both roots must exist in the sandbox; binding the venv alone is insufficient.
+    for python_root in dict.fromkeys((Path(sys.base_prefix), Path(sys.prefix))):
+        if python_root.exists() and str(python_root) not in {"/usr", "/"}:
+            argv.extend(["--ro-bind", str(python_root), str(python_root)])
     if Path("/dev/null").exists():
         argv.extend(["--dev-bind", "/dev/null", "/dev/null"])
     argv.extend(["--dir", str(scratch_resolved)])

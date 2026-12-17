@@ -225,3 +225,12 @@ def test_legacy_action_rejects_unsafe_output_paths(tmp_path: Path, value: str) -
 
     with pytest.raises(ValueError):
         prepare(tmp_path, {"OVK_USE_CHECK":"false", "OVK_EVIDENCE_OUTPUT":value})
+
+
+def test_legacy_action_install_uses_isolated_virtual_environment() -> None:
+    action = yaml.safe_load((ROOT / "action.yml").read_text(encoding="utf-8"))
+    install = next(step for step in action["runs"]["steps"] if step.get("name") == "Install OVK package")["run"]
+    assert 'python -I -B -m venv "$OVK_VENV"' in install
+    assert '"$OVK_PYTHON" -I -B -m pip install .' in install
+    assert '"$OVK_PYTHON" -I -B -m pip install "open-verification-kernel==' in install
+    assert '>> "$GITHUB_PATH"' in install

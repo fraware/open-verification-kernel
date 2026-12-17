@@ -132,7 +132,7 @@ def collect(root: Path, env: Mapping[str, str]) -> dict[str, str]:
             local_exit_code=code,
             local_result_available="true",
         )
-    except (OSError, ValueError, TypeError, KeyError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, ImportError) as exc:
         print(f"OVK local evidence rejected: {type(exc).__name__}", file=sys.stderr)
     return values
 

@@ -121,18 +121,27 @@ runs:
       working-directory: ${{ github.action_path }}
       run: |
         set -euo pipefail
-        python -m pip install --upgrade pip
-        install_from_checkout() {
-          # package_data/ is generated and gitignored; sync before non-editable install
-          # so schemas/templates/adapters ship into site-packages.
-          python scripts/sync_package_data.py
-          pip install .
-        }
-        if [ -n "${OVK_PACKAGE_VERSION:-}" ]; then
-          pip install "open-verification-kernel==${OVK_PACKAGE_VERSION}"
+        # A fresh venv makes the package available to isolated Python without
+        # trusting the consumer checkout, PYTHONPATH, or ambient user site.
+        OVK_VENV="$(python -I -B -c 'import os, tempfile; from pathlib import Path; print(Path(tempfile.mkdtemp(prefix="ovk-action-", dir=os.environ["RUNNER_TEMP"])).as_posix())')"
+        python -I -B -m venv "$OVK_VENV"
+        if [ -x "$OVK_VENV/Scripts/python.exe" ]; then
+          OVK_BIN="$OVK_VENV/Scripts"
+          OVK_PYTHON="$OVK_BIN/python.exe"
         else
-          install_from_checkout
+          OVK_BIN="$OVK_VENV/bin"
+          OVK_PYTHON="$OVK_BIN/python"
         fi
+        "$OVK_PYTHON" -I -B -m pip install --upgrade pip
+        if [ -n "${OVK_PACKAGE_VERSION:-}" ]; then
+          "$OVK_PYTHON" -I -B -m pip install "open-verification-kernel==${OVK_PACKAGE_VERSION}"
+        else
+          # Synchronize package resources before the non-editable wheel build.
+          "$OVK_PYTHON" -I -B scripts/sync_package_data.py
+          "$OVK_PYTHON" -I -B -m pip install .
+        fi
+        "$OVK_PYTHON" -I -B -c 'import ovk; from importlib.metadata import version; print("OVK installed distribution:", version("open-verification-kernel"), "module:", ovk.__file__)'
+        printf '%s\n' "$OVK_BIN" >> "$GITHUB_PATH"
     - name: Initialize verification directory if needed
       shell: bash
       working-directory: ${{ github.workspace }}
