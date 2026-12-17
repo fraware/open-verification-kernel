@@ -1,14 +1,15 @@
 """Regression gates for operational CI evidence truthfulness.
 
-The tests execute the scenario-output and adversarial-quality shell snippets,
-not only search for strings. GitHub-hosted end-to-end behavior must still be
-verified in the corresponding real Actions runs at an exact commit.
+The tests execute the exact scenario-output and adversarial-quality Python
+programs embedded in quoted workflow heredocs. GitHub-hosted end-to-end shell
+behavior is separately exercised by the real Actions runs at an exact commit.
 """
 
 from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -36,6 +37,22 @@ def _step(workflow: dict, job: str, name: str) -> dict:
     return matches[0]
 
 
+def _quoted_python_program(script: str) -> str:
+    """Extract the exact body of the sole literal Python heredoc.
+
+    Native Windows pytest must use its selected interpreter, not whichever
+    executable named bash appears first (often the WSL launcher). The hosted
+    Linux workflow still exercises the actual shell wrapper. Reject any
+    changed wrapper instead of silently ignoring shell commands.
+    """
+    lines = script.splitlines()
+    assert len(lines) >= 3
+    assert lines[0] == "python - <<'PY'"
+    assert lines[-1] == "PY"
+    assert "PY" not in lines[1:-1]
+    return "\n".join(lines[1:-1]) + "\n"
+
+
 @pytest.mark.parametrize("workflow_name", SCENARIO_WORKFLOWS)
 @pytest.mark.parametrize(
     ("scenario", "expected_recommendation", "expected_exit"),
@@ -58,7 +75,7 @@ def test_scenario_output_reaches_actual_runner_file(
     env = {**os.environ, "GITHUB_OUTPUT": str(output_file)}
 
     proc = subprocess.run(
-        ["bash", "-e", "-c", script],
+        [sys.executable, "-c", _quoted_python_program(script)],
         cwd=ROOT, env=env, text=True, capture_output=True,
         check=False, timeout=30,
     )
@@ -79,7 +96,7 @@ def test_forged_evidence_regression_actually_runs(workflow_name: str) -> None:
         "Assert adversarial bundle fails quality gate",
     )["run"]
     result = subprocess.run(
-        ["bash", "-e", "-c", script],
+        [sys.executable, "-c", _quoted_python_program(script)],
         cwd=ROOT, text=True, capture_output=True,
         check=False, timeout=30,
     )
@@ -234,3 +251,13 @@ def test_legacy_action_install_uses_isolated_virtual_environment() -> None:
     assert '"$OVK_PYTHON" -I -B -m pip install .' in install
     assert '"$OVK_PYTHON" -I -B -m pip install "open-verification-kernel==' in install
     assert '>> "$GITHUB_PATH"' in install
+
+
+@pytest.mark.parametrize("script", [
+    "python - <<PY\nprint(1)\nPY\n",
+    "python - <<'PY'\nprint(1)\nPY\necho ignored\n",
+    "echo ignored\npython - <<'PY'\nprint(1)\nPY\n",
+])
+def test_heredoc_extraction_rejects_changed_shell_wrapper(script: str) -> None:
+    with pytest.raises(AssertionError):
+        _quoted_python_program(script)
