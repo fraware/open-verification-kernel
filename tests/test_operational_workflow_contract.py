@@ -168,3 +168,20 @@ def test_legacy_action_never_publishes_unbound_evidence() -> None:
     assert "Refuse unbound GitHub Check publication" in {step.get("name") for step in steps}
     assert "|| install_from_checkout" not in scripts
     assert '.ovk-check-emitted' in steps[0]["run"]
+
+
+def test_optional_backend_artifacts_require_concrete_digests() -> None:
+    import json
+    import re
+
+    lock = json.loads((ROOT / "toolchains/backend-tools.lock.json").read_text(encoding="utf-8"))
+    tools = {item["id"]: item for item in lock["tools"]}
+    for tool in tools.values():
+        assert re.fullmatch(r"[0-9a-f]{64}", tool["sha256"])
+    kani = tools["kani"]
+    assert re.fullmatch(r"[0-9a-f]{64}", kani["bundle_sha256"])
+    assert kani["bundle_url"].endswith("kani-0.67.0-x86_64-unknown-linux-gnu.tar.gz")
+    installer = (ROOT / "scripts/ci/install_backend.sh").read_text(encoding="utf-8")
+    assert 'cargo kani setup --use-local-bundle' in installer
+    assert 'cargo kani setup --yes' not in installer
+    assert 'download_and_verify "${bundle_url}"' in installer

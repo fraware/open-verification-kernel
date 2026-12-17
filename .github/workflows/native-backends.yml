@@ -8,6 +8,11 @@ on:
     paths:
       - '.github/workflows/native-backends.yml'
       - 'tests/test_operational_workflow_contract.py'
+      - 'tests/test_native_backends.py'
+      - 'scripts/ci/install_backend.sh'
+      - 'toolchains/backend-tools.lock.json'
+      - 'ovk/adapters/**'
+      - 'ovk/core/native_backend_probe.py'
 
 permissions:
   contents: read
@@ -62,6 +67,7 @@ jobs:
             echo ""
             echo "Consult the individual matrix-job logs for each backend."
             echo "A separate report runner has no installed solver evidence."
+            echo "Deterministic adapter/oracle agreement alone cannot establish native execution."
             echo "A failed, cancelled or skipped matrix is **not** a qualified backend run."
           } >> "${GITHUB_STEP_SUMMARY}"
           if [ "${MATRIX_RESULT}" != "success" ]; then

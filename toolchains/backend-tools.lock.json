@@ -65,13 +65,14 @@
       "version": "1.8.0",
       "platform": "java",
       "url": "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar",
-      "sha256": "eabd140a70f49eb9305a3bd3f3df944eddf87e5a90d329789085f8953a80533a",
+      "sha256": "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7",
       "expected_version_substr": null,
       "license": "MIT",
       "install": "jar",
       "binary_name": "tlc",
       "required_for_native_matrix": false,
-      "allow_silent_skip": false
+      "allow_silent_skip": false,
+      "sha256_note": "GitHub release asset 888255022 (v1.8.0, tla2tools.jar), read 2026-12-17; upstream release is mutable, so the pinned bytes must still be verified."
     },
     {
       "id": "kani",
@@ -85,7 +86,10 @@
       "install": "cargo",
       "crate": "kani-verifier",
       "required_for_native_matrix": false,
-      "allow_silent_skip": false
+      "allow_silent_skip": false,
+      "bundle_url": "https://github.com/model-checking/kani/releases/download/kani-0.67.0/kani-0.67.0-x86_64-unknown-linux-gnu.tar.gz",
+      "bundle_sha256": "3b5f7afd3b51603ee720db7bc1bc4fe46b5a4f5d36daad9939c4b4c658b51ac0",
+      "bundle_sha256_note": "GitHub release asset 341228062, read 2026-12-17. This additionally pins the executable release bundle; rustup supplies the toolchain selected by that bundle under its own trust model."
     }
   ],
   "notes": [
