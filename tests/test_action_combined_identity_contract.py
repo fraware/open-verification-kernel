@@ -41,7 +41,8 @@ def test_version_identity_precedes_verified_source_binding() -> None:
     assert "set -euo pipefail" in install["run"]
     assert 'pip install "open-verification-kernel==${OVK_PACKAGE_VERSION}"' in install["run"]
     assert '|| install_from_checkout' not in install["run"]
-    assert "install_from_checkout" in install["run"]
+    assert 'python -I -B -m venv "$OVK_VENV"' in install["run"]
+    assert '"$OVK_PYTHON" -I -B -m pip install .' in install["run"]
 
     prepare = steps[prepare_i]
     assert "set -euo pipefail" in prepare["run"]
@@ -57,12 +58,11 @@ def test_unbound_manual_diff_cannot_be_published_by_default_check_path() -> None
     """An advisory caller-selected diff is explicitly outside the bound PR verdict."""
     steps = _steps()
     by_name = {step["name"]: step for step in steps}
-    check = by_name["Emit OVK GitHub check (check path)"]
-    comment = by_name["Post OVK pull-request comment"]
-    assert "inputs.changed-files == ''" in check["if"]
-    assert "inputs.changed-files == ''" in comment["if"]
-    # Explicit manifests bypass source binding; public comments are forbidden.
-    assert "inputs.verification-manifest == ''" in comment["if"]
+    assert "Refuse unbound GitHub Check publication" in by_name
+    assert "Refuse unbound pull-request comment publication" in by_name
+    scripts = "\n".join(step.get("run", "") for step in steps)
+    assert "emit_github_check.py" not in scripts
+    assert "post_pr_comment.py" not in scripts
 
     upload = by_name["Upload OVK artifacts"]
     assert "ovk-source-binding.json" in upload["with"]["path"]

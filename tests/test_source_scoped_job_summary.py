@@ -268,4 +268,7 @@ def test_action_uploads_scoped_report_without_uploading_raw_diff(tmp_path: Path)
     # hashed locally, never included in portable uploaded artifacts.
     assert ".ovk-pr.diff" not in upload["with"]["path"]
     cleanup = next(s for s in steps if s.get("name") == "Invalidate stale generated Action outputs")
-    assert "ovk-advisory-pr-summary.md" in cleanup["run"]
+    assert "legacy_action_outputs.py" in cleanup["run"]
+    from scripts.legacy_action_outputs import FIXED_OUTPUTS
+    assert "ovk-advisory-pr-summary.md" in FIXED_OUTPUTS
+    assert "local_result_available == 'true'" in summary["if"]

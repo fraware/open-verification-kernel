@@ -32,7 +32,10 @@ def test_dogfood_uses_merge_preview_and_rejects_unbound_strict():
     assert candidate["with"]["mode"] == "strict"
     assert candidate["with"]["changed-files"]
     assert candidate["with"]["emit-check"] == "false"
-    assert "test ! -f ovk-evidence.json" in strict["steps"][-1]["run"]
+    refusal = next(s for s in strict["steps"] if s.get("name") == "Assert unsafe input refused before verification")
+    assert "test ! -f ovk-evidence.json" in refusal["run"]
+    assert "local_result_available" in refusal["run"]
+    assert "Verify the known unsafe fixture independently through the CLI" in {s.get("name") for s in strict["steps"]}
 
 def test_docs_reject_unproved_signed_source_binding():
     docs = (ROOT / "docs/PR_SOURCE_BINDING_V1.md").read_text()
@@ -42,10 +45,9 @@ def test_docs_reject_unproved_signed_source_binding():
 def test_unbound_caller_diff_never_emits_a_shareable_action_check_or_comment():
     action = yaml.safe_load((ROOT / "action.yml").read_text(encoding="utf-8"))
     steps = action["runs"]["steps"]
-    check = next(s for s in steps if s.get("name") == "Emit OVK GitHub check (check path)")
-    comment = next(s for s in steps if s.get("name") == "Post OVK pull-request comment")
     warning = next(s for s in steps if s.get("name") == "Disclose unbound caller-selected inputs")
-    assert "inputs.changed-files == ''" in check["if"]
-    assert "inputs.changed-files == ''" in comment["if"]
+    scripts = "\n".join(s.get("run", "") for s in steps)
+    assert "emit_github_check.py" not in scripts
+    assert "post_pr_comment.py" not in scripts
     assert "caller-supplied" in warning["run"]
     assert "inputs.changed-files != ''" in warning["if"]
