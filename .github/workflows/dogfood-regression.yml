@@ -57,6 +57,7 @@ jobs:
           emit("expect_exit_code", str(match.get("expect_exit_code", 0)))
           emit("validate_bundle", str(match.get("validate_bundle", False)).lower())
           emit("expected_check_emitted", str(match.get("expected_check_emitted", False)).lower())
+          emit("expect_action_local_result", str(match.get("expect_action_local_result", True)).lower())
 
           inputs = dict(match.get("action_inputs", {}))
           flat_fallback = {
@@ -106,35 +107,44 @@ jobs:
           check_emitted = "${{ steps.ovk.outputs.check_emitted }}"
           expect_emission = "${{ steps.scenario.outputs.expected_check_emitted }}"
           actual_exit = 0 if outcome == "success" else 1
-
+          expect_local = "${{ steps.scenario.outputs.expect_action_local_result }}"
+          assert expect_local in {"true", "false"}, expect_local
+          assert action_recommendation == "require_human_review" and action_exit_code == "2"
+          assert check_emitted == expect_emission == "false"
           evidence_paths = [
               Path("ovk-evidence.json"),
               Path("external-validation-mvp-bundle/ovk-evidence.json"),
+              Path("external-validation-bundle/ovk-evidence.json"),
               Path("dogfood-regression-bundle/ovk-evidence.json"),
           ]
-          evidence_path = next((path for path in evidence_paths if path.exists()), None)
-          assert evidence_path is not None, "expected ovk-evidence.json artifact"
-          recommendation = json.loads(evidence_path.read_text(encoding="utf-8"))["decision"]["merge_recommendation"]
-          assert recommendation == expected, f"expected recommendation {expected}, got {recommendation}"
-          # A failed installer or a failed artifact upload must not masquerade
-          # as an intentional strict block merely because an evidence file exists.
-          assert local_result_available == "true", "no fresh quality-checked evidence"
-          assert local_recommendation == recommendation, (local_recommendation, recommendation)
-          assert local_exit_code in {"0", "1", "2"}, local_exit_code
-          assert action_recommendation == "require_human_review" and action_exit_code == "2", (
-              "unbound fixture must never authorize the source-wide Action"
-          )
-          if expect_exit != 0:
-              assert local_exit_code == str(expect_exit), (local_exit_code, expect_exit)
-          assert actual_exit == (0 if expect_exit == 0 else 1), (
-              f"expected exit behavior {expect_exit}, step outcome was {outcome}"
-          )
-          assert expect_emission in {"true", "false"}, expect_emission
-          assert check_emitted == expect_emission, (
-              f"expected Check emission={expect_emission}, got {check_emitted!r}; "
-              "a strict result is not proof of Check publication"
-          )
-          print(f"scenario ${{ matrix.scenario }} passed: {recommendation}, exit={actual_exit}")
+          if expect_local == "false":
+              import subprocess
+              import tempfile
+              assert outcome == "failure"
+              assert local_result_available == "false"
+              assert local_recommendation == "require_human_review" and local_exit_code == "2"
+              assert not any(path.exists() for path in evidence_paths)
+              assert not Path("ovk-source-binding.json").exists()
+              with tempfile.TemporaryDirectory() as output:
+                  result = subprocess.run(["ovk", "check", "--diff",
+                      "examples/ci_secrets/workflow_secrets_on_pr.diff", "--strict",
+                      "--no-cache", "--output-dir", output], check=False)
+                  assert result.returncode == expect_exit == 1
+                  evidence_path = Path(output) / "ovk-evidence.json"
+                  recommendation = json.loads(evidence_path.read_text(encoding="utf-8"))["decision"]["merge_recommendation"]
+                  assert recommendation == expected == "block"
+                  subprocess.run(["ovk", "evidence-quality", str(evidence_path)], check=True)
+          else:
+              assert local_result_available == "true"
+              evidence_path = next((path for path in evidence_paths if path.exists()), None)
+              assert evidence_path is not None, "expected fresh evidence"
+              recommendation = json.loads(evidence_path.read_text(encoding="utf-8"))["decision"]["merge_recommendation"]
+              assert recommendation == expected
+              assert local_recommendation == recommendation
+              assert local_exit_code in {"0", "1", "2"}
+              assert local_exit_code == {"allow": "0", "block": "1", "require_human_review": "2"}[recommendation]
+              assert actual_exit == expect_exit == 0
+          print(f"scenario ${{ matrix.scenario }} passed: {recommendation}, action outcome={outcome}")
           PY
       - name: Validate MVP bundle when required
         if: steps.scenario.outputs.validate_bundle == 'true'

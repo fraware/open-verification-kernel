@@ -158,7 +158,10 @@ def test_action_outcomes_are_adjudicated_even_when_action_fails(workflow_name: s
     assert "assert local_recommendation == recommendation" in script
     assert 'assert local_exit_code in {"0", "1", "2"}' in script
     assert 'action_recommendation == "require_human_review"' in script
-    assert "assert actual_exit ==" in script
+    assert "assert actual_exit == expect_exit == 0" in script
+    assert "assert result.returncode == expect_exit == 1" in script
+    assert 'assert local_result_available == "false"' in script
+    assert 'assert outcome == "failure"' in script
     assert "steps.ovk.outputs.check_emitted" in script
     assert "assert check_emitted == expect_emission" in script
 
@@ -172,6 +175,8 @@ def test_strict_result_and_check_publication_are_separate_scenarios() -> None:
     assert by_id["check_strict_block"]["action_inputs"]["emit-check"] == "false"
     assert by_id["check_strict_emit_check"]["action_inputs"]["emit-check"] == "true"
     assert by_id["check_strict_emit_check"]["expected_check_emitted"] is False
+    assert by_id["check_strict_block"]["expect_action_local_result"] is False
+    assert by_id["check_strict_emit_check"]["expect_action_local_result"] is False
     assert by_id["check_strict_block"]["expect_exit_code"] == 1
     assert by_id["check_strict_emit_check"]["expect_exit_code"] == 1
 

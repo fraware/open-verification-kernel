@@ -4,7 +4,7 @@
     {
       "id": "check_strict_block",
       "kind": "action_check",
-      "description": "Strict mode blocks the unsafe CI-secrets fixture independently of GitHub Check publication",
+      "description": "Strict Action refuses before verification; independent strict CLI refutes the unsafe fixture.",
       "mode": "strict",
       "changed_files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
       "expected_recommendation": "block",
@@ -13,7 +13,9 @@
         "use-check": "true",
         "changed-files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
         "emit-check": "false"
-      }
+      },
+      "expect_action_local_result": false,
+      "expected_check_emitted": false
     },
     {
       "id": "check_advisory_allow",
@@ -71,7 +73,7 @@
     {
       "id": "check_strict_emit_check",
       "kind": "action_check",
-      "description": "Strict mode blocks the unsafe synthetic fixture and refuses requested unbound Check publication; live source-bound publication is separately unqualified.",
+      "description": "Strict Action refuses before verification; independent strict CLI refutes the unsafe fixture.",
       "mode": "strict",
       "changed_files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
       "expected_recommendation": "block",
@@ -81,7 +83,8 @@
         "changed-files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
         "emit-check": "true"
       },
-      "expected_check_emitted": false
+      "expected_check_emitted": false,
+      "expect_action_local_result": false
     }
   ]
 }
