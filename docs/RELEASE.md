@@ -157,9 +157,9 @@ candidate SHA
 
 Ordinary holdout prediction/evaluation artifacts must never mint `verified_source_sha`.
 
-### 3.4 Independent consumer pins
+### 3.4 Maintained consumer pins
 
-Run the consumer verifier on the same tag and require both independent consumer repositories to pin the exact 40-hex OVK candidate:
+Run the consumer verifier on the same tag and require both separately hosted, project-maintained consumer repositories to pin the exact 40-hex OVK candidate:
 
 ```bash
 gh workflow run consumer-pin-verification.yml \
@@ -169,7 +169,7 @@ gh workflow run consumer-pin-verification.yml \
   -f express_ref=main
 ```
 
-The retained evidence records each consumer repository, requested ref, exact consumer checkout SHA, exact OVK pin, and SHA-256 digests of the consumer workflow files. `uses: ./` is forbidden as consumer evidence.
+The retained evidence records each consumer repository, requested ref, exact consumer checkout SHA, exact OVK pin, and SHA-256 digests of the consumer workflow files. `uses: ./` is forbidden as consumer evidence. The verifier parses actual YAML job/step references from committed Git blobs; comments and text do not establish pins. Consumer scripts are never executed. This is static pin evidence, not independent adoption or proof of consumer execution.
 
 ## 4. Confirm the complete release-evidence set
 

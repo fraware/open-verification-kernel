@@ -506,9 +506,14 @@ def test_consumer_workflow_records_immutable_checkout_source_sha() -> None:
     text = (REPO / ".github/workflows/consumer-pin-verification.yml").read_text(
         encoding="utf-8"
     )
-    assert 'CONSUMER_SOURCE_SHA="$(git rev-parse HEAD)"' in text
-    assert '"consumer_source_sha": consumer_source_sha' in text
+    assert "verify_consumer_workflow_pins.py" in text
+    assert "persist-credentials: false" in text
+    assert "scripts/assert_ovk_pin.py" not in text
+    assert 'test "$OVK_SHA" = "$VERIFIER_SHA"' in text
     assert "if-no-files-found: error" in text
+    helper = (REPO / "scripts/verify_consumer_workflow_pins.py").read_text(encoding="utf-8")
+    assert '"consumer_source_sha": consumer_source_sha' in helper
+    assert 'committed_workflows(args.consumer_dir, consumer_source_sha)' in helper
 
 def test_aggregate_prediction_digest_mismatch_cannot_authorize() -> None:
     def mismatched_artifacts(repository: str, run_id: int, workflow: str) -> dict[str, Any]:
