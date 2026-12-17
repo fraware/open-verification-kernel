@@ -18,11 +18,11 @@
     {
       "id": "check_advisory_allow",
       "kind": "action_ci",
-      "description": "Advisory mode allows preserved gate metadata",
+      "description": "Advisory self-protection with missing required-check metadata remains unresolved; historical scenario identifier is retained for compatibility.",
       "mode": "advisory",
       "changed_files": "examples/no_agent_self_approval/changed_files_workflow.txt",
       "metadata": "examples/no_agent_self_approval/metadata_missing_required_checks.json",
-      "expected_recommendation": "allow",
+      "expected_recommendation": "require_human_review",
       "expect_exit_code": 0,
       "action_inputs": {
         "use-check": "false",
