@@ -41,7 +41,7 @@ def _step(workflow: dict, job: str, name: str) -> dict:
     ("scenario", "expected_recommendation", "expected_exit"),
     [
         ("check_strict_block", "block", "1"),
-        ("check_advisory_allow", "allow", "0"),
+        ("check_advisory_allow", "require_human_review", "0"),
         ("mvp_manifest_allow", "allow", "0"),
     ],
 )
@@ -67,6 +67,7 @@ def test_scenario_output_reaches_actual_runner_file(
     assert fields["expected_recommendation"] == expected_recommendation
     assert fields["expect_exit_code"] == expected_exit
     assert fields["mode"] in ("strict", "advisory")
+    assert fields["expected_recommendation"]  # No empty oracle from output propagation
 
 
 @pytest.mark.parametrize("workflow_name", SCENARIO_WORKFLOWS)
@@ -123,3 +124,16 @@ def test_pilot_dogfood_does_not_conflate_release_pin_or_upload_artifacts_twice()
         workflow, "external-consumer-simulation", "Collect pilot metrics"
     )["run"]
     assert len([step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@")]) == 1
+
+
+@pytest.mark.parametrize("workflow_name", SCENARIO_WORKFLOWS)
+def test_action_outcomes_are_adjudicated_even_when_action_fails(workflow_name: str) -> None:
+    """The scenario assertion, not a bypass, decides whether the job is green."""
+    workflow = _workflow(workflow_name)
+    action = _step(workflow, "matrix_consumer", "Run OVK Action scenario")
+    assert action["continue-on-error"] is True
+    assertion = _step(workflow, "matrix_consumer", "Assert scenario recommendation and exit behavior")
+    script = assertion["run"]
+    assert 'steps.ovk.outcome' in script
+    assert "assert recommendation == expected" in script
+    assert "assert actual_exit ==" in script
