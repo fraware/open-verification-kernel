@@ -88,7 +88,9 @@ jobs:
           bundle-output-dir: ${{ steps.scenario.outputs.bundle_output_dir || 'external-validation-bundle' }}
           emit-check: ${{ steps.scenario.outputs.emit_check || 'false' }}
           post-comment: 'false'
-        continue-on-error: ${{ steps.scenario.outputs.expect_exit_code != '0' }}
+        # Capture *both* expected and unexpected Action failures; the next
+        # assertion checks the raw outcome against the scenario oracle.
+        continue-on-error: true
       - name: Assert scenario recommendation and exit behavior
         run: |
           python - <<'PY'
