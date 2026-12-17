@@ -632,3 +632,67 @@ def test_evidence_coverage_falls_back_to_global_for_legacy_paths() -> None:
     assert evidence.coverage["unsupported_constructs"] == [
         "legacy-global-gap"
     ]
+
+
+
+def test_changed_cfg_dominance_invalidates_prior_pass(tmp_path: Path) -> None:
+    """Same guard/path IDs, but fresh checker sees changed CFG proof."""
+    from ovk.core.assurance_ir import GuardDominanceEvidence
+
+    base = _simple_ir()
+    base.guard_dominance_evidence = [GuardDominanceEvidence(
+        evidence_id="dominance:refund", guard_id="g:refund",
+        protected_effect_id="pe:refund", entrypoint="POST /refund",
+        guard_cfg_node_id="guard", effect_cfg_node_id="sink",
+        control_flow_summary_digest="cfg-a", dominates=True,
+        coverage_status="complete", origin=_origin("routes.py"),
+    )]
+    head = base.model_copy(deep=True)
+    head.subject.base_sha = base.subject.head_sha
+    head.subject.head_sha = "head-b"
+    head.guard_dominance_evidence[0].dominates = False
+    head.guard_dominance_evidence[0].control_flow_summary_digest = "cfg-b"
+    _assert_changed_support_refutes_reuse(base, head, tmp_path)
+
+
+def test_unlisted_pair_binding_invalidates_prior_pass(tmp_path: Path) -> None:
+    """The actual evaluator discovers a binding absent from the path's ID list."""
+    base = _literal_binding_ir()
+    base.paths[0].binding_ids = []
+    head = base.model_copy(deep=True)
+    head.subject.base_sha = base.subject.head_sha
+    head.subject.head_sha = "head-b"
+    head.resource_bindings[0].acted_attribute = "missing_attribute"
+    _assert_changed_support_refutes_reuse(base, head, tmp_path, expected="unknown")
+
+
+def _assert_changed_support_refutes_reuse(base, head, tmp_path, *, expected="fail"):
+    from ovk.core.incremental_assurance import plan_incremental_assurance
+    from ovk.core.incremental_protected_effect_execution import execute_incremental_protected_effect_assurance
+
+    evaluation, fingerprint, evidence = _evidence(base)
+    assert evaluation.status == "pass"
+    assert evaluate_protected_effect_integrity(head)[0].status == expected
+    cache = ProtectedEffectEvidenceCache(HardenedResultCache(tmp_path / "cache"))
+    cache.put(ir=base, protected_effect_id="pe:refund", policy_digest="policy-a",
+              execution_fingerprint=fingerprint, evidence=evidence, signature_key=TEST_SIGNING_KEY)
+    execution = execute_incremental_protected_effect_assurance(
+        base, head, policy_digest="policy-a",
+        runtime_fingerprint_provider=lambda _: fingerprint.runtime_fingerprint,
+        evidence_cache=cache, signature_key=TEST_SIGNING_KEY, signing_key=TEST_SIGNING_KEY,
+    )
+    # This assertion is deliberately before planner assertions: the baseline
+    # demonstrates the observed stale outcome, not just digest inequality.
+    assert execution.evidence[0].backend_claims[0].status.value == expected, (
+        "stale reuse outcome", execution.reused_effects, expected,
+    )
+    assert execution.fresh_effects == ["pe:refund"]
+    assert execution.reused_effects == []
+    assert plan_incremental_assurance(base, head).reverify_effects == ["pe:refund"]
+    decision = evaluate_protected_effect_evidence_reuse(
+        evidence, head_ir=head, protected_effect_id="pe:refund",
+        policy_digest="policy-a", current_runtime_fingerprint=fingerprint.runtime_fingerprint,
+        signature_key=TEST_SIGNING_KEY,
+    )
+    assert not decision.eligible
+    assert "semantic_slice_mismatch" in decision.reason_codes
