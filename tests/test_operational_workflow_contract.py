@@ -135,5 +135,9 @@ def test_action_outcomes_are_adjudicated_even_when_action_fails(workflow_name: s
     assertion = _step(workflow, "matrix_consumer", "Assert scenario recommendation and exit behavior")
     script = assertion["run"]
     assert 'steps.ovk.outcome' in script
+    assert 'steps.ovk.outputs.recommendation' in script
+    assert 'steps.ovk.outputs.exit_code' in script
     assert "assert recommendation == expected" in script
+    assert "assert action_recommendation == recommendation" in script
+    assert 'assert action_exit_code in {"0", "1", "2"}' in script
     assert "assert actual_exit ==" in script
