@@ -77,3 +77,9 @@ def test_worktree_mutation_does_not_replace_committed_pin(tmp_path: Path) -> Non
     path.write_bytes(workflow("      - uses: fraware/open-verification-kernel@main\n"))
     assert committed_workflows(tmp_path, head) == {PATH: raw}
     assert validate_workflow_pins(committed_workflows(tmp_path, head), SHA)
+
+
+@pytest.mark.parametrize("candidate", ["v1.2.1", "main", "a" * 39, "a" * 41, "A" * 40])
+def test_candidate_shape_rejected_at_validator_boundary(candidate: str) -> None:
+    with pytest.raises(ValueError, match="lowercase 40-hex"):
+        validate_workflow_pins({PATH: workflow(f"      - uses: {PIN}\n")}, candidate)

@@ -66,5 +66,12 @@ def test_consumer_pin_requires_40_hex_not_tag() -> None:
     text = (REPO / ".github" / "workflows" / "consumer-pin-verification.yml").read_text(encoding="utf-8")
     assert "ovk_candidate_sha" in text
     assert "default: v1.2.1" not in text
-    assert "[0-9a-f]{40}" in text
+    # The executable check moved from inline shell to the trusted helper.
+    from scripts.verify_consumer_workflow_pins import SHA
+
+    assert "verify_consumer_workflow_pins.py" in text
+    assert 'test "$OVK_SHA" = "$VERIFIER_SHA"' in text
+    assert SHA.fullmatch("a" * 40)
+    assert SHA.fullmatch("v1.2.1") is None
+    assert SHA.fullmatch("a" * 39) is None
     assert "forbidden uses: ./" in text
