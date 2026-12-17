@@ -1,4 +1,4 @@
-"""Manage the legacy Action's local evidence; never authorize a source-bound gate.
+"""Manage fresh local Action evidence; never authorize a source-wide gate.
 
 The workspace and installed OVK package must belong to a trusted runner. These
 checks prevent accidental reuse of prior outputs; they do not authenticate the
@@ -18,6 +18,7 @@ FIXED_OUTPUTS = (
     "ovk-evidence.json", "ovk-pr-comment.md", "ovk-attestation.json",
     "ovk-artifact-manifest.json", "ovk-evidence-quality.json",
     "ovk-provenance.json", "ovk-attestation-envelope.json",
+    "ovk-source-binding.json", "ovk-advisory-pr-summary.md",
 )
 CUSTOM_OUTPUTS = {
     "OVK_EVIDENCE_OUTPUT": "ovk-evidence.json",
@@ -78,6 +79,10 @@ def prepare(root: Path, env: Mapping[str, str]) -> None:
             selected.add(path)
     for path in fixed:
         path.unlink(missing_ok=True)
+    if env.get("OVK_EVENT_NAME") == "pull_request_target":
+        raise ValueError("privileged pull_request_target is not admitted")
+    if env.get("OVK_MODE", "advisory") != "advisory":
+        raise ValueError("strict Action enforcement is refused pending relying-policy qualification")
 
 
 def collect(root: Path, env: Mapping[str, str]) -> dict[str, str]:
@@ -98,7 +103,8 @@ def collect(root: Path, env: Mapping[str, str]) -> dict[str, str]:
     try:
         root = root.resolve()
         marker = _safe_path(root, ".ovk-action-exit-code")
-        if marker.read_text(encoding="utf-8").strip() not in {"0", "1", "2"}:
+        # All admitted paths are advisory and must complete successfully.
+        if marker.read_text(encoding="utf-8").strip() != "0":
             return values
         if route == "verify":
             path = _safe_path(root, env["OVK_BUNDLE_OUTPUT_DIR"]) / "ovk-evidence.json"
