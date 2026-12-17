@@ -580,6 +580,7 @@ def test_guarantee_transport_admits_direct_signed_same_definition(tmp_path) -> N
     source, target, original, reused, _ = _make_signed_transport_case(tmp_path)
     decision = _transport_admission(source, target, original, reused)
     assert decision.eligible is True
+    assert decision.production_reliance_authorized is False
     assert decision.reason_codes == []
     assert decision.source_definition_digest == decision.target_definition_digest
     assert decision.source_evidence_digest == original.evidence_digest
@@ -768,3 +769,76 @@ def test_guarantee_transport_rejects_mutated_semantic_artifact(tmp_path) -> None
     result = _transport_admission(source, target, original, modified)
     assert result.eligible is False
     assert "target_semantic_artifact_mismatch" in result.reason_codes
+
+
+def test_guarantee_transport_rejects_dependency_even_if_current_states_are_established(tmp_path) -> None:
+    """One evidence pair cannot establish continuity of a dependency closure."""
+    _, _, original, reused, head = _make_signed_transport_case(tmp_path)
+    base = _ir(head_sha="base")
+    refund, delete = _specs()
+    dependent = refund.model_copy(update={"dependencies": [delete.guarantee_id]})
+    changed_delete = delete.model_copy(update={"assumptions": ["changed dependent declaration"]})
+    source = build_guarantee_assurance_snapshot(
+        base, [dependent, delete],
+        [original, *[e for e in _fresh_evidence(base) if e.intent["protected_effect_id"] == "pe:delete"]],
+        policy_digest="policy-a", signature_key=TEST_KEY,
+    )
+    for dependency in (delete, changed_delete):
+        target = build_guarantee_assurance_snapshot(
+            head, [dependent, dependency],
+            [reused, *[e for e in _fresh_evidence(head) if e.intent["protected_effect_id"] == "pe:delete"]],
+            policy_digest="policy-a", signature_key=TEST_KEY,
+        )
+        assert source.state_for("G-REFUND").status == "established"
+        assert target.state_for("G-REFUND").status == "established"
+        decision = _transport_admission(
+            source, target, original, reused, source_spec=dependent, target_spec=dependent,
+        )
+        assert decision.source_definition_digest == decision.target_definition_digest
+        assert not decision.eligible
+        assert "dependency_transport_witness_required" in decision.reason_codes
+
+
+def test_guarantee_transport_rejects_signed_inconsistent_revision_bindings(tmp_path) -> None:
+    """Reseal mutated evidence and align snapshot evidence IDs/digests to isolate binding checks."""
+    from copy import deepcopy
+    from ovk.core.evidence_integrity import seal_evidence
+
+    source, target, original, reused, _ = _make_signed_transport_case(tmp_path)
+    for role, field, expected_reason in (
+        ("source", "base_sha", "source_evidence_base_revision_mismatch"),
+        ("target", "base_sha", "target_evidence_base_revision_mismatch"),
+        ("source", "assurance_ir_digest", "source_evidence_ir_digest_mismatch"),
+        ("target", "head_assurance_ir_digest", "target_evidence_ir_digest_mismatch"),
+    ):
+        evidence = deepcopy(original if role == "source" else reused)
+        if field == "base_sha":
+            evidence.subject[field] = "wrong-predecessor"
+        else:
+            evidence.change_origin[field] = "wrong-ir-digest"
+        evidence = seal_evidence(
+            evidence, key=TEST_KEY, policy_digest="policy-a",
+            configuration_digest=evidence.configuration_digest,
+            relevant_file_digests=evidence.relevant_file_digests,
+        )
+        snapshot = source if role == "source" else target
+        state = snapshot.state_for("G-REFUND").model_copy(
+            update={"evidence_digest": evidence.evidence_digest}
+        )
+        modified = snapshot.model_copy(update={"states": [state]})
+        decision = (
+            _transport_admission(modified, target, evidence, reused)
+            if role == "source"
+            else _transport_admission(source, modified, original, evidence)
+        )
+        assert not decision.eligible
+        assert expected_reason in decision.reason_codes
+
+
+def test_guarantee_transport_rejects_nonfresh_source_state(tmp_path) -> None:
+    source, target, original, reused, _ = _make_signed_transport_case(tmp_path)
+    state = source.state_for("G-REFUND").model_copy(update={"evidence_origin": "reused"})
+    modified = source.model_copy(update={"states": [state]})
+    result = _transport_admission(modified, target, original, reused)
+    assert not result.eligible
+    assert "source_fresh_evidence_required" in result.reason_codes

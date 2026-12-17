@@ -34,8 +34,11 @@ outputs of the OVK evidence-admission machinery. In particular, it checks:
    digests for the selected stable guarantee ID.
 5. Unique bound Protected Effect identity, identical semantic-support digests,
    and unchanged typed machine claim.
-6. Source establishment and target establishment specifically from **reused**
-   evidence.
+6. A freshly established predecessor and target establishment specifically from
+   **reused** evidence. The current v1 admission scope is dependency-free:
+   one pair of PE records cannot justify the transitive dependency closure.
+   Both evidence records must also match their snapshots' base/head and IR
+   identity fields.
 7. Supplied evidence digests matching the source and target snapshot records,
    typed PASS claims, supported schemas, complete integrity envelopes,
    expected checker identity/version, complete signed coverage,
@@ -64,7 +67,12 @@ extractor, snapshot producer, and signer need distinct validity arguments.
 The function checks direct source-to-target evidence lineage. A cache returning
 an evidence record reissued from an older ancestor is conservatively rejected
 unless the caller supplies a directly linked predecessor. General transitive
-evidence ancestry is out of scope.
+evidence ancestry is out of scope. In v1, even directly linked reissues of a
+previously reused source are conservatively deferred until a separate chain
+validation contract exists. Dependencies are likewise deferred even if their
+current typed claims are established; a root digest commits to dependency names,
+not the definitions and evidence of the entire closure. The result explicitly
+sets `production_reliance_authorized=false`.
 
 It does not replay expiry/revocation checks for an arbitrary evaluation time.
 The target reuse decision is a signed *historical* admission record. Any future

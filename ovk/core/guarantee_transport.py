@@ -13,6 +13,7 @@ guarantee definition and the actual signed evidence-reuse lineage.
 from __future__ import annotations
 
 import hmac
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -46,6 +47,7 @@ class GuaranteeTransportAdmission(BaseModel):
 
     guarantee_id: str
     eligible: bool
+    production_reliance_authorized: Literal[False] = False
     reason_codes: list[str] = Field(default_factory=list)
     source_definition_digest: str | None = None
     target_definition_digest: str | None = None
@@ -115,8 +117,9 @@ def evaluate_guarantee_transport_admission(
     """Conservatively admit immediate-predecessor guarantee evidence transport.
 
     The caller must provide the *exact* source and target evidence records.
-    Reuse chains skipping the supplied source snapshot are deliberately rejected;
-    a longer-chain admission needs its own explicit, audited ancestry proof.
+    This v1 gate admits only a freshly established, dependency-free predecessor.
+    Recursive evidence lineage and dependency closure require additional witnesses
+    and are deliberately outside this admission contract.
 
     The caller supplies separately selected source/target declarations; their
     authority as the governing manifests is an explicit external assumption.
@@ -135,7 +138,12 @@ def evaluate_guarantee_transport_admission(
 
     if source.subject_repo != target.subject_repo:
         reasons.append("repository_changed")
-    if target.subject_base_sha != source.subject_head_sha:
+    if (
+        not source.subject_head_sha
+        or not target.subject_head_sha
+        or source.subject_head_sha == target.subject_head_sha
+        or target.subject_base_sha != source.subject_head_sha
+    ):
         reasons.append("revision_chain_discontinuous")
     if source.policy_digest != target.policy_digest:
         reasons.append("policy_changed")
@@ -161,6 +169,12 @@ def evaluate_guarantee_transport_admission(
             spec.dependencies
         ):
             reasons.append(f"{role}_declaration_dependency_mismatch")
+        # A digest of the root declaration commits to dependency *names*, not
+        # their declarations, evidence, or historical applicability. This API
+        # receives only one source/target evidence pair and cannot discharge
+        # the recursive obligations. Fail closed even for unchanged dependencies.
+        if spec.dependencies or snapshot.graph.dependency_edges.get(guarantee_id):
+            reasons.append("dependency_transport_witness_required")
 
     source_state = None
     target_state = None
@@ -198,8 +212,12 @@ def evaluate_guarantee_transport_admission(
             reasons.append("source_guarantee_not_established")
         if target_state.status != "established":
             reasons.append("target_guarantee_not_established")
+        if source_state.evidence_origin != "fresh":
+            reasons.append("source_fresh_evidence_required")
         if target_state.evidence_origin != "reused":
             reasons.append("target_evidence_not_reused")
+        if source_state.dependencies or target_state.dependencies:
+            reasons.append("dependency_transport_witness_required")
         if source_state.binding.status != "bound" or target_state.binding.status != "bound":
             reasons.append("binding_unresolved")
         if source_state.binding.protected_effect_id != target_state.binding.protected_effect_id:
@@ -227,6 +245,15 @@ def evaluate_guarantee_transport_admission(
             reasons.append(f"{role}_evidence_repo_mismatch")
         if str(evidence.subject.get("head_sha") or "") != snapshot.subject_head_sha:
             reasons.append(f"{role}_evidence_revision_mismatch")
+        if evidence.subject.get("base_sha") != snapshot.subject_base_sha:
+            reasons.append(f"{role}_evidence_base_revision_mismatch")
+        origin = evidence.change_origin
+        expected_origin = "assurance_ir" if role == "source" else "reused_sealed_evidence"
+        ir_field = "assurance_ir_digest" if role == "source" else "head_assurance_ir_digest"
+        if origin.get("source") != expected_origin:
+            reasons.append(f"{role}_evidence_origin_mismatch")
+        if origin.get(ir_field) != snapshot.assurance_ir_digest:
+            reasons.append(f"{role}_evidence_ir_digest_mismatch")
         if evidence.policy_digest != snapshot.policy_digest:
             reasons.append(f"{role}_evidence_policy_mismatch")
         semantic_records = [
@@ -254,6 +281,8 @@ def evaluate_guarantee_transport_admission(
             reasons.append(f"{role}_controlling_findings_present")
         reasons.extend(_signed_integrity_reasons(evidence, key=signature_key, role=role))
 
+    if source_evidence.change_origin.get("source") != "assurance_ir":
+        reasons.append("source_fresh_evidence_required")
     if target_evidence.change_origin.get("source") != "reused_sealed_evidence":
         reasons.append("target_origin_not_reused")
     if target_evidence.change_origin.get("prior_evidence_digest") != source_evidence.evidence_digest:
