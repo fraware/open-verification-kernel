@@ -39,8 +39,8 @@ DOCKER_SOCKET = Path("/var/run/docker.sock")
 
 
 def sandbox_available() -> bool:
-    """True only when this process can actually enforce the Linux sandbox profile."""
-    if os.name != "posix" or sys.platform == "win32":
+    """Detect a candidate Linux sandbox executable, not successful isolation."""
+    if os.name != "posix" or not sys.platform.startswith("linux"):
         return False
     if shutil.which("bwrap") is None:
         return False
@@ -112,6 +112,15 @@ def build_bwrap_argv(
     ]
     if not allow_network:
         argv.append("--unshare-net")
+    # Mask broad writable locations before introducing selected read-only
+    # subtrees. In hosted CI the checkout frequently lives beneath HOME;
+    # masking HOME after binding it hides both the checkout and input payload.
+    home = Path.home().resolve()
+    if cwd_resolved == home or cwd_resolved in home.parents:
+        raise ValueError("sandbox repository root overlaps the entire home directory")
+    argv.extend(["--tmpfs", str(home), "--tmpfs", "/tmp"])
+    if DOCKER_SOCKET.exists():
+        argv.extend(["--tmpfs", str(DOCKER_SOCKET.parent)])
     for root in ("/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc"):
         if Path(root).exists():
             argv.extend(["--ro-bind", root, root])
@@ -120,17 +129,13 @@ def build_bwrap_argv(
         argv.extend(["--ro-bind", str(python_root), str(python_root)])
     if Path("/dev/null").exists():
         argv.extend(["--dev-bind", "/dev/null", "/dev/null"])
-    argv.extend(["--tmpfs", "/tmp", "--dir", str(scratch_resolved)])
+    argv.extend(["--dir", str(scratch_resolved)])
     bind_flag = "--bind" if allow_repository_write else "--ro-bind"
     argv.extend([bind_flag, str(cwd_resolved), str(cwd_resolved)])
     for extra in extra_ro_binds:
         resolved = extra.resolve()
         if resolved.exists() and resolved != cwd_resolved:
             argv.extend(["--ro-bind", str(resolved), str(resolved)])
-    home = Path.home()
-    argv.extend(["--tmpfs", str(home)])
-    if DOCKER_SOCKET.exists():
-        argv.extend(["--tmpfs", str(DOCKER_SOCKET.parent)])
     git_dir = cwd_resolved / ".git"
     if git_dir.exists() and not allow_repository_write:
         argv.extend(["--tmpfs", str(git_dir)])
@@ -242,7 +247,7 @@ class SandboxedBackendWorker:
                 cwd=str(cwd_resolved),
                 command=tuple(command),
                 isolation_profile=self.isolation_profile,
-                enforced_controls=tuple(controls),
+                enforced_controls=(),
                 tool_digest=tool_digest,
                 worker_image_digest=self.worker_image_digest,
                 termination_category="error",
@@ -250,14 +255,14 @@ class SandboxedBackendWorker:
 
         child_env = self._build_env(env)
         with tempfile.TemporaryDirectory(prefix="ovk-sandbox-") as scratch_dir:
-            argv = build_bwrap_argv(
-                command,
-                cwd=cwd_resolved,
-                scratch=Path(scratch_dir),
-                allow_network=budget.allow_network,
-                allow_repository_write=budget.allow_repository_write,
-            )
             try:
+                argv = build_bwrap_argv(
+                    command,
+                    cwd=cwd_resolved,
+                    scratch=Path(scratch_dir),
+                    allow_network=budget.allow_network,
+                    allow_repository_write=budget.allow_repository_write,
+                )
                 process = subprocess.Popen(
                     argv,
                     cwd=str(cwd_resolved),
@@ -266,7 +271,7 @@ class SandboxedBackendWorker:
                     stderr=subprocess.PIPE,
                     start_new_session=True,
                 )
-            except OSError as exc:
+            except (OSError, ValueError) as exc:
                 return WorkerResult(
                     exit_code=None,
                     timed_out=False,
@@ -275,7 +280,7 @@ class SandboxedBackendWorker:
                     cwd=str(cwd_resolved),
                     command=tuple(command),
                     isolation_profile=self.isolation_profile,
-                    enforced_controls=tuple(controls),
+                    enforced_controls=(),
                     tool_digest=tool_digest,
                     worker_image_digest=self.worker_image_digest,
                     termination_category="error",
@@ -297,13 +302,32 @@ class SandboxedBackendWorker:
                     cwd=str(cwd_resolved),
                     command=tuple(command),
                     isolation_profile=self.isolation_profile,
-                    enforced_controls=tuple(controls + ["cgroup_timeout", "process_group_killed"]),
+                    # No cgroup was created, and timeout does not attest that
+                    # namespace setup succeeded or that every descendant exited.
+                    enforced_controls=("timeout",),
                     tool_digest=tool_digest,
                     worker_image_digest=self.worker_image_digest,
                     termination_category="timeout",
                 )
             stdout, stdout_truncated = _truncate(stdout_raw or b"", max_stdout_bytes)
             stderr, stderr_truncated = _truncate(stderr_raw or b"", max_stderr_bytes)
+            if process.returncode and stderr.lstrip().startswith("bwrap:"):
+                # The wrapper itself failed. This is not a backend refutation
+                # or a successful isolated execution.
+                return WorkerResult(
+                    exit_code=None,
+                    timed_out=False,
+                    stdout="",
+                    stderr=stderr,
+                    stderr_truncated=stderr_truncated,
+                    cwd=str(cwd_resolved),
+                    command=tuple(command),
+                    isolation_profile=self.isolation_profile,
+                    enforced_controls=(),
+                    tool_digest=tool_digest,
+                    worker_image_digest=self.worker_image_digest,
+                    termination_category="isolation_unenforceable",
+                )
             return WorkerResult(
                 exit_code=int(process.returncode if process.returncode is not None else 1),
                 timed_out=False,

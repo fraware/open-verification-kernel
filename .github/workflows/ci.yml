@@ -44,6 +44,53 @@ jobs:
             pytest-results.xml
             pytest-output.txt
 
+  production_worker_probe:
+    # Separate from deterministic unit tests. A host that cannot execute the
+    # selected production worker is a qualification failure, not a passed test.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Install package
+        run: |
+          python scripts/sync_package_data.py
+          pip install --no-cache-dir -e '.[dev]'
+      - name: Execute production worker on known unsafe authorization fixture
+        run: |
+          python - <<'PY'
+          import json
+          from dataclasses import asdict
+          from pathlib import Path
+          from ovk.core.execution_budget import BudgetBoundWorker
+          from ovk.core.execution_models import ExecutionBudget
+          from ovk.core.sandbox_worker import production_backend_worker
+          from ovk.core.worker_runner import run_evaluator_in_worker
+
+          data = json.loads(Path("examples/auth_regression/input_admin_bypass.json").read_text())
+          budget = ExecutionBudget(
+              total_wall_time_seconds=30, per_backend_wall_time_seconds=30,
+              max_memory_mb=512, max_parallel_backends=1,
+              allow_network=False, allow_repository_write=False,
+          )
+          worker = production_backend_worker()
+          outcome = run_evaluator_in_worker(
+              BudgetBoundWorker(worker, budget),
+              evaluator_id="authorization-deterministic",
+              payload={"input": data, "mode": "deterministic"},
+              timeout_seconds=30,
+          )
+          print(type(worker).__name__, json.dumps(asdict(outcome), indent=2))
+          assert outcome.envelope_produced and outcome.termination == "completed", outcome
+          assert outcome.raw_result["status"] == "fail", outcome
+          PY
+
   gates:
     needs: unit
     runs-on: ubuntu-latest

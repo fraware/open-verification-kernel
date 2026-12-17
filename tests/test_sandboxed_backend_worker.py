@@ -74,7 +74,7 @@ def test_network_enabled_requires_explicit_profile(tmp_path: Path) -> None:
         cwd=tmp_path,
         timeout_seconds=1,
     )
-    if result.termination_category == "isolation_unenforceable":
+    if result.termination_category in {"isolation_unenforceable", "error"}:
         assert result.enforced_controls == ()
     else:
         assert "network_enabled_explicit" in result.enforced_controls
@@ -100,3 +100,44 @@ def test_lockfile_records_isolation_profile() -> None:
     payload = json.loads(Path("toolchains/backend-tools.lock.json").read_text(encoding="utf-8"))
     assert payload["schema_version"] == "ovk.backend_tools.lock.v1"
     assert payload["isolation_profile"] == ISOLATION_PROFILE_ID
+
+
+def test_home_mask_precedes_checkout_bind(tmp_path: Path, monkeypatch) -> None:
+    home = tmp_path / "home"
+    repo = home / "work" / "repo"
+    repo.mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: home)
+    argv = build_bwrap_argv(
+        ["true"], cwd=repo, scratch=tmp_path / "scratch",
+        allow_network=False, allow_repository_write=False,
+    )
+    assert argv.index(str(home)) < argv.index(str(repo))
+    assert argv[argv.index(str(repo)) - 1] == "--ro-bind"
+
+
+def test_sandbox_spawn_failure_claims_no_controls(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("ovk.core.sandbox_worker.sandbox_available", lambda: True)
+
+    def reject(*args, **kwargs):
+        raise OSError("test namespace launch failure")
+
+    monkeypatch.setattr("ovk.core.sandbox_worker.subprocess.Popen", reject)
+    result = SandboxedBackendWorker().run(["true"], cwd=tmp_path, timeout_seconds=1)
+    assert result.exit_code is None
+    assert result.termination_category == "error"
+    assert result.enforced_controls == ()
+
+
+def test_wrapper_failure_is_not_backend_refutation(tmp_path: Path, monkeypatch) -> None:
+    class FailedWrapper:
+        returncode = 1
+
+        def communicate(self, timeout):
+            return b"", b"bwrap: Creating new namespace failed: Operation not permitted"
+
+    monkeypatch.setattr("ovk.core.sandbox_worker.sandbox_available", lambda: True)
+    monkeypatch.setattr("ovk.core.sandbox_worker.subprocess.Popen", lambda *a, **kw: FailedWrapper())
+    result = SandboxedBackendWorker().run(["true"], cwd=tmp_path, timeout_seconds=1)
+    assert result.exit_code is None
+    assert result.termination_category == "isolation_unenforceable"
+    assert result.enforced_controls == ()
