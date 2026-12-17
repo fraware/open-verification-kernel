@@ -19,6 +19,10 @@ on:
       - 'scripts/run_assurance_qualification.py'
       - 'scripts/demo_guarantee_transport.py'
       - 'scripts/benchmark_pe_reuse_cost.py'
+      - 'scripts/compare_pe_performance.py'
+      - 'tests/test_protected_effect_evidence_reuse.py'
+      - 'tests/test_protected_effect_evaluation.py'
+      - 'ovk/core/incremental_**'
       - 'tests/test_pe_reuse_cost_benchmark.py'
       - 'tests/test_guarantee_transport_demo.py'
       - 'tests/test_guarantee_assurance_state.py'
@@ -71,6 +75,62 @@ jobs:
         with:
           name: pe-reuse-cost-development
           path: .verification/pe-reuse-cost/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Replay historical support omissions and validate corrected mutation controls
+        run: |
+          set -euo pipefail
+          ROOT="$GITHUB_WORKSPACE/.verification/pe-optimization"
+          OLD="$RUNNER_TEMP/pe-v1-historical"
+          BASE="$RUNNER_TEMP/pe-v2-baseline"
+          mkdir -p "$ROOT"
+          git worktree add --detach "$OLD" 3d360229196092319af74e0c6129a045c8b799a8
+          git worktree add --detach "$BASE" a3919560a374ff679e1974e1979130e29f097104
+          cp tests/test_protected_effect_evidence_reuse.py "$OLD/tests/"
+          FILTER='changed_cfg_dominance_invalidates_prior_pass or unlisted_pair_binding_invalidates_prior_pass or removed_collective_cut_invalidates_prior_pass or removed_interpretation_compatibility_invalidates_prior_pass'
+          (
+            cd "$OLD"
+            PYTHONPATH="$OLD" python -c 'import ovk; from pathlib import Path; assert Path(ovk.__file__).resolve().is_relative_to(Path.cwd())'
+            set +e
+            PYTHONPATH="$OLD" python -m pytest -q tests/test_protected_effect_evidence_reuse.py -k "$FILTER" --junitxml="$ROOT/historical-mutations.xml"
+            status=$?
+            set -e
+            test "$status" = 1
+          )
+          python -m pytest -q tests/test_protected_effect_evidence_reuse.py -k "$FILTER" --junitxml="$ROOT/corrected-mutations.xml"
+          python -m pytest -q tests/test_protected_effect_evaluation.py tests/test_incremental_protected_effect_execution.py
+      - name: Compare corrected baseline and optimized exact source on one runner
+        run: |
+          set -euo pipefail
+          ROOT="$GITHUB_WORKSPACE/.verification/pe-optimization"
+          BASE="$RUNNER_TEMP/pe-v2-baseline"
+          run_benchmark() {
+            local source="$1" label="$2"
+            (
+              cd "$source"
+              PYTHONPATH="$source" python -c 'import ovk; from pathlib import Path; assert Path(ovk.__file__).resolve().is_relative_to(Path.cwd())'
+              PYTHONPATH="$source" python -m scripts.benchmark_pe_reuse_cost --output-dir "$ROOT/$label" --sizes 16 32 --repeats 2
+            )
+          }
+          run_benchmark "$BASE" baseline-1
+          run_benchmark "$GITHUB_WORKSPACE" optimized-1
+          run_benchmark "$GITHUB_WORKSPACE" optimized-2
+          run_benchmark "$BASE" baseline-2
+          for label in baseline optimized; do
+            source="$BASE"
+            if [ "$label" = optimized ]; then source="$GITHUB_WORKSPACE"; fi
+            (
+              cd "$source"
+              PYTHONPATH="$source" python -m cProfile -o "$ROOT/$label.prof" -m scripts.benchmark_pe_reuse_cost --output-dir "$ROOT/profile-$label" --sizes 32 --repeats 1
+            )
+          done
+          python -m scripts.compare_pe_performance --root "$ROOT"
+      - name: Upload historical regressions and paired optimization observations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pe-optimization-development
+          path: .verification/pe-optimization/
           if-no-files-found: error
           retention-days: 90
       - name: Upload qualification report

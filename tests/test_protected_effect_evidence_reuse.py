@@ -696,3 +696,57 @@ def _assert_changed_support_refutes_reuse(base, head, tmp_path, *, expected="fai
     )
     assert not decision.eligible
     assert "semantic_slice_mismatch" in decision.reason_codes
+
+
+
+def test_removed_collective_cut_invalidates_prior_pass(tmp_path: Path) -> None:
+    from ovk.core.assurance_ir import AuthorizationCutSetEvidence, GuardDominanceEvidence
+
+    base = _simple_ir()
+    base.guard_dominance_evidence = [GuardDominanceEvidence(
+        evidence_id="dominance:refund", guard_id="g:refund",
+        protected_effect_id="pe:refund", entrypoint="POST /refund",
+        guard_cfg_node_id="guard", effect_cfg_node_id="sink",
+        control_flow_summary_digest="cfg-a", dominates=False,
+        coverage_status="complete", origin=_origin("routes.py"),
+    )]
+    base.authorization_cut_set_evidence = [AuthorizationCutSetEvidence(
+        evidence_id="cut:refund", protected_effect_id="pe:refund",
+        entrypoint="POST /refund", guard_ids=["g:refund"],
+        guard_cfg_node_ids={"g:refund": "guard"}, node_control_points=["guard"],
+        entry_cfg_node_id="entry", effect_cfg_node_id="sink",
+        control_flow_summary_digest="cfg-a", covers_all_paths=True,
+        coverage_status="complete", reason="controlled cut fixture",
+        origin=_origin("routes.py"),
+    )]
+    head = base.model_copy(deep=True)
+    head.subject.base_sha = base.subject.head_sha
+    head.subject.head_sha = "head-b"
+    head.authorization_cut_set_evidence = []
+    _assert_changed_support_refutes_reuse(base, head, tmp_path)
+
+
+def test_removed_interpretation_compatibility_invalidates_prior_pass(tmp_path: Path) -> None:
+    from ovk.core.assurance_ir import InterpretationCompatibilityEvidence
+
+    base = _literal_binding_ir()
+    authorized = ResourceIdentityTerm.interpreted_symbol(
+        "authorized_id", input_origin="request.path.id",
+        decoder="authorization.parser", output_type="ResourceId",
+    )
+    acted = ResourceIdentityTerm.interpreted_symbol(
+        "acted_id", input_origin="request.path.id",
+        decoder="execution.parser", output_type="ResourceId",
+    )
+    base.resources[0].identity_term = authorized
+    base.resources[1].attribute_terms["project_id"] = acted
+    base.interpretation_compatibility_evidence = [InterpretationCompatibilityEvidence(
+        evidence_id="compat:refund", authorized_interpretation=authorized.interpretation,
+        acted_interpretation=acted.interpretation, evidence_kind="interpretation_contract_v1",
+        origin=_origin("routes.py"),
+    )]
+    head = base.model_copy(deep=True)
+    head.subject.base_sha = base.subject.head_sha
+    head.subject.head_sha = "head-b"
+    head.interpretation_compatibility_evidence = []
+    _assert_changed_support_refutes_reuse(base, head, tmp_path, expected="unknown")
