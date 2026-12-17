@@ -183,7 +183,7 @@ Before Publish, there must be one successful tag-bound `workflow_dispatch` run f
 - `FormalPR-Holdout eval`;
 - `Consumer Pin Verification`.
 
-The Publish authorizer independently checks this again. `scripts/collect_workflow_evidence.py --required-event workflow_dispatch` only drafts observations; it cannot authorize. `scripts/verify_release_ledger_github.py` re-fetches every exact run ID via the GitHub API, requires the run event to be `workflow_dispatch`, checks candidate/repository/workflow identity and success, downloads exact holdout and consumer artifacts, verifies their internal bindings, hashes the local wheel and sdist, and only then may mint `verified_source_sha`.
+The Publish authorizer independently checks this again. `scripts/collect_workflow_evidence.py --required-event workflow_dispatch` only drafts observations; it cannot authorize. `scripts/verify_release_ledger_github.py` re-fetches every exact run ID via the GitHub API, requires the run event to be `workflow_dispatch`, checks candidate/repository/workflow identity and success, downloads exact holdout and consumer artifacts, verifies their internal bindings, independently re-reads the consumer workflow blobs at their recorded commits and recomputes their parsed pin/digest evidence, hashes the local wheel and sdist, and only then may mint `verified_source_sha`.
 
 ## 5. Authorization and Sigstore dry run
 
