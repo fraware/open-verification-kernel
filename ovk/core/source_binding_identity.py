@@ -1,9 +1,8 @@
 """Admit a *local observed* merge-preview subject for the OVK check CLI.
 
-The Action's source-input preparer has already checked the current Git checkout
-and generated a receipt. This module independently compares that receipt to
-the current checkout, the current PR event, and exact diff bytes before the
-event-derived PR-head value may be replaced as the evidence subject.
+This module independently reads the merge commit's raw parents and reconstructs
+the base-to-merge Git diff. Agreement of a receipt and caller-controlled diff
+digest is insufficient. Event and runner authentication remain outside scope.
 
 These are local structural checks, not authenticated GitHub provenance or
 source-to-IR correctness. Never treat their success as a signed certificate.
@@ -42,18 +41,38 @@ def _sha(value: Any, name: str) -> str:
     return value
 
 
-def _git_object(revspec: str) -> str:
+def _git_bytes(*args: str) -> bytes:
+    """Read actual Git objects, disabling local replace-object indirection."""
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "--verify", revspec],
+            ["git", "--no-replace-objects", *args],
             check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, timeout=10,
+            timeout=30,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise SourceSubjectMismatch("unable to inspect checked-out Git source") from exc
     if result.returncode != 0:
-        raise SourceSubjectMismatch("unable to inspect checked-out Git source")
-    return _sha(result.stdout.strip(), "checked-out Git object")
+        raise SourceSubjectMismatch(f"Git {args[0]} failed during source reconstruction")
+    return result.stdout
+
+
+def _git_object(revspec: str) -> str:
+    try:
+        return _sha(_git_bytes("rev-parse", "--verify", revspec).decode("ascii").strip(),
+                    "checked-out Git object")
+    except UnicodeError as exc:
+        raise SourceSubjectMismatch("invalid Git object identity") from exc
+
+
+def _actual_parents(commit: str) -> list[str]:
+    header = _git_bytes("cat-file", "-p", commit).split(b"\n\n", 1)[0]
+    try:
+        return [
+            _sha(line.split(b" ", 1)[1].decode("ascii"), "actual merge parent")
+            for line in header.splitlines() if line.startswith(b"parent ")
+        ]
+    except UnicodeError as exc:
+        raise SourceSubjectMismatch("invalid Git parent identity") from exc
 
 
 def require_bound_merge_preview_subject(
@@ -100,9 +119,22 @@ def require_bound_merge_preview_subject(
         raise SourceSubjectMismatch("GitHub event repository differs from requested repository")
     if base_sha is not None and base_sha != event_base:
         raise SourceSubjectMismatch("caller base differs from checked PR base")
+    if _actual_parents(checkout) != [event_base, event_head]:
+        raise SourceSubjectMismatch("actual merge parents disagree with event and receipt")
 
     digest = receipt.get("input_diff_sha256")
     if not isinstance(digest, str) or DIGEST.fullmatch(digest) is None:
         raise SourceSubjectMismatch("missing or malformed exact diff digest")
-    if hashlib.sha256(diff_path.read_bytes()).hexdigest() != digest:
+    observed = diff_path.read_bytes()
+    if hashlib.sha256(observed).hexdigest() != digest:
         raise SourceSubjectMismatch("actual input diff bytes differ from source receipt")
+
+    # A caller controlling both the receipt and diff can trivially make their
+    # hashes agree. Reconstruct the relation from actual Git objects instead
+    # of accepting the sidecar's self-asserted structural binding.
+    expected = _git_bytes(
+        "diff", "--no-ext-diff", "--no-textconv", "--binary",
+        event_base, checkout, "--",
+    )
+    if expected != observed:
+        raise SourceSubjectMismatch("input diff differs from independently reconstructed Git comparison")

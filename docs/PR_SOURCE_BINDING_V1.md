@@ -11,7 +11,7 @@ For a GitHub `pull_request`, the event reports `base.sha` and `head.sha`. The Ac
 `scripts/prepare_verified_change_input.py`, invoked from `action.yml` after checkout, now:
 
 1. Requires the actual checked-out commit to equal the full `github.sha` provided by the GitHub event. In the ordinary PR path, reads the commit's raw parent headers and requires precisely two parents: event `base.sha` and `pull_request.head.sha`, in that order.
-2. Requires the base commit object to be available (attempting an explicit shallow fetch otherwise), with **no fallback** to `HEAD^ HEAD` or a different comparison on fetch failure. Computes `git diff --no-ext-diff --binary event-base checkout-merge` and its SHA-256. For non-PR push, compares the checked-out first parent to the checked-out commit. A root commit uses `git show`.
+2. Requires the base commit object to be available (attempting an explicit shallow fetch otherwise), with **no fallback** to `HEAD^ HEAD` or a different comparison on fetch failure. Computes `git --no-replace-objects diff --no-ext-diff --no-textconv --binary event-base checkout-merge --` and its SHA-256. For non-PR push, compares the checked-out first parent to the checked-out commit. A root commit uses `git show`.
 3. Writes a versioned `ovk-source-binding.json` sidecar recording the two event identities, evaluated commit/tree identity, exact diff SHA-256, input comparison mode, explicit limits on authentication/relying policy and whether input was structurally checked against the checkout.
 4. Rejects mismatching or malformed commit IDs, incompatible PR parentage, and `pull_request_target`. Caller-selected change input remains supported **in advisory mode only**, and the sidecar marks it `caller_supplied_unbound`. A caller-selected input is refused in strict mode. To prevent an unbound advisory fixture from becoming a misleading shareable check or comment, the Action suppresses automatic GitHub Check and PR-comment emission for caller-selected input, and emits an explicit warning. The local advisory evidence can still be inspected as an experiment.
 5. Makes this sidecar available among the existing Action artifacts. The **15 October real-PR dogfood exposed a second source-subject defect:** `build_repository_context` was overriding the Action's explicit `github.sha` argument with the contributor's `pull_request.head.sha`. The sidecar correctly identified the merge preview, while the evidence bundle incorrectly named the PR head. Earlier source-binding unit and Action dogfood tests did not compare the two outputs. This mismatch was reproduced from the uploaded Action artifact for draft PR #227 and is not retroactively repaired by PR #223/#224/#225/#226.
@@ -55,6 +55,20 @@ No existing signed source/evidence envelope, production approval, or
 cross-repository certificate applicability follows. A future manifest
 publication path must bind exact source revision, source-to-model coverage,
 referenced material digests, results, and a qualified relying policy.
+
+## Independent local reconstruction (review-only correction)
+
+The receiving CLI must independently inspect the raw merge parent headers
+and reconstruct the exact base-to-merge diff from the checked-out Git objects.
+A matching digest supplied by the same party as the diff is not evidence that
+the comparison occurred. Coordinated mutation of both receipt and diff, or of
+receipt and event parent identifiers, must be rejected even when their fields
+are mutually consistent. Git replacement objects and text-conversion/external
+diff drivers are disabled on both preparation and reconstruction paths.
+This adds a local structural cross-check, not an authenticated event,
+a trusted-runner attestation, a proof of source-to-model fidelity, or
+authorization to publish a controlling Check. The review branch is
+unqualified until executable regressions and full integration CI succeed.
 
 ## Important limitations
 

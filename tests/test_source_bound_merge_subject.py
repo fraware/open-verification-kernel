@@ -6,6 +6,7 @@ source-to-model fidelity. This test creates real Git commits and a merge.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -106,7 +107,10 @@ def test_real_pr_subject_receipt_and_context_agree(merge_pr: dict) -> None:
     assert bound.branch_metadata["source_subject_origin"] == "locally_bound_merge_preview"
 
 
-@pytest.mark.parametrize("mutation", ["receipt_head", "diff", "pr_event", "checkout", "requested_head", "base"])
+@pytest.mark.parametrize("mutation", [
+    "receipt_head", "diff", "pr_event", "checkout", "requested_head", "base",
+    "coordinated_diff_receipt", "coordinated_parent_event_receipt",
+])
 def test_mismatched_source_materials_fail_closed(merge_pr: dict, mutation: str) -> None:
     case = dict(merge_pr)
     if mutation == "receipt_head":
@@ -125,6 +129,20 @@ def test_mismatched_source_materials_fail_closed(merge_pr: dict, mutation: str) 
         case["merge"] = case["head"]
     elif mutation == "base":
         case["base"] = case["head"]
+    elif mutation == "coordinated_diff_receipt":
+        # The digest and bytes agree, yet the comparison omits the real change.
+        case["diff"].write_bytes(b"")
+        receipt = json.loads(case["receipt"].read_text())
+        receipt["input_diff_sha256"] = hashlib.sha256(b"").hexdigest()
+        case["receipt"].write_text(json.dumps(receipt))
+    elif mutation == "coordinated_parent_event_receipt":
+        # Agreement of receipt and event does not establish actual parentage.
+        event = json.loads(case["event"].read_text())
+        receipt = json.loads(case["receipt"].read_text())
+        event["pull_request"]["head"]["sha"] = case["base"]
+        receipt["event_pr_head_sha"] = case["base"]
+        case["event"].write_text(json.dumps(event))
+        case["receipt"].write_text(json.dumps(receipt))
     with pytest.raises(SourceSubjectMismatch):
         validate(case)
 

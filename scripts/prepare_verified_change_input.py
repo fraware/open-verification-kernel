@@ -23,7 +23,7 @@ class BindingError(ValueError):
 
 def git(*args: str) -> bytes:
     result = subprocess.run(
-        ["git", *args], capture_output=True, check=False,
+        ["git", "--no-replace-objects", *args], capture_output=True, check=False, timeout=30,
     )
     if result.returncode != 0:
         raise BindingError(
@@ -55,8 +55,8 @@ def parents() -> list[str]:
 
 def base_available(base: str) -> None:
     test = subprocess.run(
-        ["git", "cat-file", "-e", f"{base}^{{commit}}"],
-        capture_output=True, check=False,
+        ["git", "--no-replace-objects", "cat-file", "-e", f"{base}^{{commit}}"],
+        capture_output=True, check=False, timeout=10,
     )
     if test.returncode != 0:
         git("fetch", "--no-tags", "--depth=1", "origin", base)
@@ -97,17 +97,17 @@ def prepare(
         comparison = "caller_supplied_unbound"
         bound = False
     elif event_name == "pull_request":
-        diff = git("diff", "--no-ext-diff", "--binary", base, checkout)
+        diff = git("diff", "--no-ext-diff", "--no-textconv", "--binary", base, checkout, "--")
         input_path = ".ovk-pr.diff"
         comparison = "event_base_to_verified_merge_preview"
         bound = True
     elif parents():
-        diff = git("diff", "--no-ext-diff", "--binary", "HEAD^", "HEAD")
+        diff = git("diff", "--no-ext-diff", "--no-textconv", "--binary", "HEAD^", "HEAD", "--")
         input_path = ".ovk-pr.diff"
         comparison = "checked_out_first_parent_to_head"
         bound = True
     else:
-        diff = git("show", "--format=", "--no-ext-diff", "--binary", "HEAD")
+        diff = git("show", "--format=", "--no-ext-diff", "--no-textconv", "--binary", "HEAD", "--")
         input_path = ".ovk-pr.diff"
         comparison = "checked_out_root_commit"
         bound = True
@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
             base_sha=args.base_sha, pr_head_sha=args.pr_head_sha,
             changed_files=args.changed_files, mode=args.mode,
         )
-    except (BindingError, OSError, UnicodeError) as exc:
+    except (BindingError, OSError, UnicodeError, subprocess.SubprocessError) as exc:
         print(f"OVK source binding rejected: {exc}", file=sys.stderr)
         return 2
     if path == ".ovk-pr.diff":

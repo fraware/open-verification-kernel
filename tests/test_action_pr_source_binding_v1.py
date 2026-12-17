@@ -65,7 +65,7 @@ def make_args(record):
 def test_real_merge_preview_checks_the_tree_it_labels(example_repo):
     path, diff, receipt = binding.prepare(**make_args(example_repo))
     expected = subprocess.run(
-        ["git", "diff", "--no-ext-diff", "--binary",
+        ["git", "--no-replace-objects", "diff", "--no-ext-diff", "--no-textconv", "--binary",
          example_repo["base"], example_repo["merge"]],
         check=True, stdout=subprocess.PIPE,
     ).stdout
