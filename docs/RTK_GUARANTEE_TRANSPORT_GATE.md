@@ -97,3 +97,22 @@ changes separately; the new research function preserves that existing
 protection. Confirmation on independent repository-native evidence and
 paired verifier-cost measurements belong to a prospective experiment
 (#177), not to this implementation test.
+
+## Git-backed reviewer demonstration (development only)
+
+Run `python scripts/demo_guarantee_transport.py --output-dir /path/to/empty/output`.
+The script creates actual Git commits with a supported FastAPI route and an
+explicit committed guarantee declaration, then compares three independent child
+revisions and a revoked-evidence control. It preserves a Git bundle, full
+source and target IR/snapshots/evidence, reuse decisions and a concise reviewer
+report. The expected positive case is an unrelated documentation change; a
+changed declaration with the same PE slice retains the current typed PASS but
+rejects historical definition transport. A removed guard requires fresh
+verification and yields a modeled violation. Revocation of the source record
+requires fresh evaluation even for the otherwise reusable target.
+
+This is a fixed, disclosed development fixture. The guard, sink and loader
+semantics are profile assumptions, the HMAC key is public, runtime fingerprints
+are synthetic, and fresh target evaluation uses the same checker. It is not
+independent external adoption, a historical certificate oracle, or evidence of
+production soundness. Exclude these cases from any confirmatory partition.

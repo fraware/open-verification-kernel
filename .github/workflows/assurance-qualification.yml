@@ -17,6 +17,8 @@ on:
       - 'schemas/guarantee.manifest.schema.json'
       - 'schemas/protected_effect_profile.schema.json'
       - 'scripts/run_assurance_qualification.py'
+      - 'scripts/demo_guarantee_transport.py'
+      - 'tests/test_guarantee_transport_demo.py'
       - 'tests/test_assurance_qualification.py'
       - '.github/workflows/assurance-qualification.yml'
   schedule:
@@ -44,6 +46,17 @@ jobs:
           python scripts/run_assurance_qualification.py             --output .verification/assurance-qualification-report.json
       - name: Validate qualification-specific tests
         run: pytest -q tests/test_assurance_qualification.py
+      - name: Run controlled Git-backed guarantee transport demonstration
+        run: |
+          python scripts/demo_guarantee_transport.py --output-dir .verification/guarantee-transport-demo
+          pytest -q tests/test_guarantee_transport_demo.py
+      - name: Upload guarantee transport development artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: guarantee-transport-development
+          path: .verification/guarantee-transport-demo/
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload qualification report
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
