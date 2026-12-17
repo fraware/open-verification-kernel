@@ -342,3 +342,59 @@ def get_agent(
 
     assert result.status == "pass"
 
+
+
+
+def test_selective_obligation_compilation_matches_full_projection(monkeypatch) -> None:
+    from ovk.core import protected_effect_integrity as compiler
+    from scripts.benchmark_pe_reuse_cost import _source
+    from ovk.compilers.authorization.material_loader import AuthMaterials
+
+    files = {f"route_{i}.py": _source(i) for i in range(4)}
+    ir = FastApiProtectedEffectExtractor().compile(
+        AuthMaterials(base_files=files, head_files=files, repo="test/subset",
+                      base_revision="base", head_revision="head"),
+        ProtectedEffectProfile(
+            sink_effects={f"issue_refund_{i}": f"billing.refund.{i}" for i in range(4)},
+            resource_loader_identity_args={"load_invoice": 0},
+        ),
+    )
+    full = compiler.compile_protected_effect_integrity(ir)
+    selected = full[1].protected_effect_id
+    visits = []
+    original = compiler._paths_for_effect
+
+    def counted(model, effect):
+        visits.append(effect.protected_effect_id)
+        return original(model, effect)
+
+    monkeypatch.setattr(compiler, "_paths_for_effect", counted)
+    subset = compiler.compile_protected_effect_integrity(ir, protected_effect_ids=[selected])
+    assert subset == [full[1]]
+    assert visits == [selected]
+    visits.clear()
+    assert compiler.compile_protected_effect_integrity(ir, protected_effect_ids=[]) == []
+    assert visits == []
+    assert evaluate_protected_effect_integrity(ir, protected_effect_ids=[selected]) == [
+        item for item in evaluate_protected_effect_integrity(ir) if item.protected_effect_id == selected
+    ]
+
+
+def test_ir_identity_is_recomputed_after_mutation_between_invocations() -> None:
+    from scripts.benchmark_pe_reuse_cost import _source
+    from ovk.core.assurance_ir import AssuranceIR
+    from ovk.compilers.authorization.material_loader import AuthMaterials
+
+    files = {"route.py": _source(0)}
+    ir = FastApiProtectedEffectExtractor().compile(
+        AuthMaterials(base_files=files, head_files=files, repo="test/identity",
+                      base_revision="base", head_revision="head"),
+        ProtectedEffectProfile(sink_effects={"issue_refund_0": "billing.refund.0"},
+                               resource_loader_identity_args={"load_invoice": 0}),
+    )
+    before = evaluate_protected_effect_integrity(ir)[0]
+    ir.subject.head_sha = "changed"
+    after = evaluate_protected_effect_integrity(ir)[0]
+    assert isinstance(ir, AssuranceIR)
+    assert before.assurance_ir_digest != after.assurance_ir_digest
+    assert after.assurance_ir_digest == ir.assurance_ir_digest

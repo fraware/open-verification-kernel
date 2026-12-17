@@ -355,7 +355,8 @@ def protected_effect_evaluation_to_evidence(
 ) -> VerificationEvidence:
     """Project one Protected Effect evaluation into sealed shadow evidence."""
 
-    if evaluation.assurance_ir_digest != ir.assurance_ir_digest:
+    ir_digest = ir.assurance_ir_digest
+    if evaluation.assurance_ir_digest != ir_digest:
         raise ValueError("evaluation Assurance IR digest does not match supplied IR")
     if evaluation.protected_effect_id not in {
         effect.protected_effect_id for effect in ir.protected_effects
@@ -390,7 +391,7 @@ def protected_effect_evaluation_to_evidence(
     }
     change_origin = {
         "source": "assurance_ir",
-        "assurance_ir_digest": ir.assurance_ir_digest,
+        "assurance_ir_digest": ir_digest,
     }
 
     generated_artifacts: list[dict[str, Any]] = [
@@ -426,7 +427,7 @@ def protected_effect_evaluation_to_evidence(
             + content_digest(
                 {
                     "obligation_id": evaluation.obligation_id,
-                    "assurance_ir_digest": ir.assurance_ir_digest,
+                    "assurance_ir_digest": ir_digest,
                     "semantic_slice_digest": semantic_digest,
                     "status": evaluation.status,
                 }
@@ -755,6 +756,7 @@ def reissue_reused_protected_effect_evidence(
         raise ValueError("reuse decision is not bound to supplied prior evidence")
 
     semantic_digest = protected_effect_semantic_digest(head_ir, protected_effect_id)
+    ir_digest = head_ir.assurance_ir_digest
     claim = next(
         claim
         for claim in prior.backend_claims
@@ -774,7 +776,7 @@ def reissue_reused_protected_effect_evidence(
     change_origin = {
         "source": "reused_sealed_evidence",
         "prior_evidence_digest": prior.evidence_digest,
-        "head_assurance_ir_digest": head_ir.assurance_ir_digest,
+        "head_assurance_ir_digest": ir_digest,
     }
 
     evidence = VerificationEvidence(
@@ -783,7 +785,7 @@ def reissue_reused_protected_effect_evidence(
             + content_digest(
                 {
                     "prior_evidence_digest": prior.evidence_digest,
-                    "head_assurance_ir_digest": head_ir.assurance_ir_digest,
+                    "head_assurance_ir_digest": ir_digest,
                     "protected_effect_id": protected_effect_id,
                 }
             )[:20]

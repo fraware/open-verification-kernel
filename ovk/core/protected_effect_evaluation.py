@@ -375,13 +375,15 @@ def evaluate_protected_effect_integrity(
                 "unknown protected effect ids: " + ", ".join(sorted(unknown))
             )
 
-    obligations = compile_protected_effect_integrity(ir)
-    if requested is not None:
-        obligations = [
-            obligation
-            for obligation in obligations
-            if obligation.protected_effect_id in requested
-        ]
+    obligations = compile_protected_effect_integrity(ir, protected_effect_ids=requested)
+    # The built-in checker reads the IR and never mutates it. Reuse its
+    # content identity only within this synchronous evaluation; custom
+    # callbacks retain the historical per-result recomputation boundary.
+    ir_digest = (
+        ir.assurance_ir_digest
+        if obligations and resource_binding_evaluator is evaluate_resource_binding_with_z3
+        else None
+    )
 
     results: list[ProtectedEffectIntegrityEvaluation] = []
     for obligation in obligations:
@@ -412,7 +414,7 @@ def evaluate_protected_effect_integrity(
             ProtectedEffectIntegrityEvaluation(
                 obligation_id=obligation.obligation_id,
                 protected_effect_id=obligation.protected_effect_id,
-                assurance_ir_digest=ir.assurance_ir_digest,
+                assurance_ir_digest=ir_digest if ir_digest is not None else ir.assurance_ir_digest,
                 extraction_coverage=extraction_coverage,
                 status=status,
                 reason=reason,

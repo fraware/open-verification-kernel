@@ -126,3 +126,7 @@ Run `python -m scripts.benchmark_pe_reuse_cost --output-dir /path/to/empty/outpu
 ## Semantic-support v2 correction
 
 The v1 slice omitted CFG dominance/cut/control-point records, bypass claims, interpretation compatibility evidence, and resource-pair candidates not explicitly listed in a path. These inputs affect the current checker. The v2 domain separator invalidates all historical v1 slice identities; checker version 0.6.6 also prevents old evidence admission. Bypass and interpretation collections are conservatively global; localized closure is future research. This is a bounded checker-support correction, not a proof of complete extractor semantics. Regression fixtures compare fresh target outcomes to actual cached execution and direct cache admission. Existing product candidate remains unchanged pending isolated qualification.
+
+## Scoped execution optimization
+
+The evaluator now compiles only requested effect obligations, preserving exact full-projection results. Repeated whole-IR content hashing is collapsed within a single synchronous built-in evaluation or evidence-construction call; no cross-call, identity-keyed or mutable-model cache is introduced. Custom binding callbacks retain the previous per-result digest calculation. Full and incremental execution both receive the optimization, so compare against the support-v2 corrected baseline rather than attributing all speed changes to reuse. This does not change the admissibility policy or reuse identity.
