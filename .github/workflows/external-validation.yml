@@ -15,6 +15,7 @@ on:
       - '.github/workflows/dogfood-regression.yml'
       - 'benchmarks/external_validation/scenarios.json'
       - 'tests/test_operational_workflow_contract.py'
+      - 'action.yml'
 
 permissions:
   contents: read
@@ -60,6 +61,7 @@ jobs:
           emit("expected_recommendation", match.get("expected_recommendation", ""))
           emit("expect_exit_code", str(match.get("expect_exit_code", 0)))
           emit("validate_bundle", str(match.get("validate_bundle", False)).lower())
+          emit("expected_check_emitted", str(match.get("expected_check_emitted", False)).lower())
 
           inputs = dict(match.get("action_inputs", {}))
           flat_fallback = {
@@ -104,7 +106,7 @@ jobs:
           action_recommendation = "${{ steps.ovk.outputs.recommendation }}"
           action_exit_code = "${{ steps.ovk.outputs.exit_code }}"
           check_emitted = "${{ steps.ovk.outputs.check_emitted }}"
-          expect_emission = "${{ steps.scenario.outputs.emit_check }}"
+          expect_emission = "${{ steps.scenario.outputs.expected_check_emitted }}"
           actual_exit = 0 if outcome == "success" else 1
 
           evidence_paths = [

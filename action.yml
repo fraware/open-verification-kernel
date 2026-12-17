@@ -46,7 +46,7 @@ inputs:
     required: false
     default: ovk-evidence-quality.json
   post-comment:
-    description: Post the Markdown report as a pull-request comment when possible
+    description: Request comment publication (disabled in this legacy recovery Action pending verified source binding)
     required: false
     default: "false"
   verification-manifest:
@@ -58,7 +58,7 @@ inputs:
     required: false
     default: "true"
   emit-check:
-    description: Emit a GitHub check run from the OVK evidence bundle when token permissions allow
+    description: Request Check publication (disabled in this legacy recovery Action pending verified source binding)
     required: false
     default: "true"
   bundle-output-dir:
@@ -83,6 +83,11 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Clear legacy execution markers
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: |
+        rm -f -- .ovk-action-exit-code .ovk-emit-exit-code .ovk-check-emitted .ovk-effective-input-path
     - name: Cache pip packages
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
@@ -103,7 +108,7 @@ runs:
           pip install .
         }
         if [ -n "${OVK_PACKAGE_VERSION:-}" ]; then
-          pip install "open-verification-kernel==${OVK_PACKAGE_VERSION}" || install_from_checkout
+          pip install "open-verification-kernel==${OVK_PACKAGE_VERSION}"
         else
           install_from_checkout
         fi
@@ -231,55 +236,12 @@ runs:
         fi
         set -e
         echo "$ACTION_RC" > .ovk-action-exit-code
-    - name: Emit OVK GitHub check (check path)
-      id: emit-check-run
-      if: ${{ inputs.emit-check == 'true' && inputs.verification-manifest == '' && inputs.use-check == 'true' }}
+    - name: Refuse unbound GitHub Check publication
+      if: ${{ inputs.emit-check == 'true' }}
       shell: bash
       working-directory: ${{ github.workspace }}
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-        OVK_REPO: ${{ github.repository }}
-        OVK_HEAD_SHA: ${{ github.sha }}
       run: |
-        set +e
-        python "${{ github.action_path }}/scripts/emit_github_check.py" \
-          --evidence ovk-evidence.json \
-          --markdown ovk-pr-comment.md \
-          --repo "$OVK_REPO" \
-          --head-sha "$OVK_HEAD_SHA"
-        EMIT_RC=$?
-        set -e
-        if [ "$EMIT_RC" -eq 0 ]; then
-          echo "true" > .ovk-check-emitted
-        else
-          echo "$EMIT_RC" > .ovk-emit-exit-code
-        fi
-    - name: Emit OVK GitHub check (verify path)
-      id: emit-check-verify
-      if: ${{ inputs.emit-check == 'true' && inputs.verification-manifest != '' }}
-      shell: bash
-      working-directory: ${{ github.workspace }}
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-        OVK_BUNDLE_OUTPUT_DIR: ${{ inputs.bundle-output-dir }}
-        OVK_REPO: ${{ github.repository }}
-        OVK_HEAD_SHA: ${{ github.sha }}
-      run: |
-        EVIDENCE="$OVK_BUNDLE_OUTPUT_DIR/ovk-evidence.json"
-        MARKDOWN="$OVK_BUNDLE_OUTPUT_DIR/ovk-pr-comment.md"
-        set +e
-        python "${{ github.action_path }}/scripts/emit_github_check.py" \
-          --evidence "$EVIDENCE" \
-          --markdown "$MARKDOWN" \
-          --repo "$OVK_REPO" \
-          --head-sha "$OVK_HEAD_SHA"
-        EMIT_RC=$?
-        set -e
-        if [ "$EMIT_RC" -eq 0 ]; then
-          echo "true" > .ovk-check-emitted
-        else
-          echo "$EMIT_RC" > .ovk-emit-exit-code
-        fi
+        echo '::warning::Legacy OVK evidence lacks a verified source-binding receipt; Check publication is disabled pending protected integration.'
     - name: Run OVK self-protection CI path
       id: ci
       if: ${{ inputs.verification-manifest == '' && inputs.use-check != 'true' }}
@@ -328,24 +290,11 @@ runs:
         ACTION_RC=$?
         set -e
         echo "$ACTION_RC" > .ovk-action-exit-code
-    - name: Post OVK pull-request comment
+    - name: Refuse unbound pull-request comment publication
       if: ${{ inputs.post-comment == 'true' }}
       shell: bash
-      working-directory: ${{ github.workspace }}
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-        OVK_MARKDOWN_OUTPUT: ${{ inputs.markdown-output }}
-        OVK_GITHUB_EVENT: ${{ github.event_path }}
-        OVK_VERIFICATION_MANIFEST: ${{ inputs.verification-manifest }}
-        OVK_BUNDLE_OUTPUT_DIR: ${{ inputs.bundle-output-dir }}
       run: |
-        MARKDOWN="$OVK_MARKDOWN_OUTPUT"
-        if [ -n "$OVK_VERIFICATION_MANIFEST" ]; then
-          MARKDOWN="$OVK_BUNDLE_OUTPUT_DIR/ovk-pr-comment.md"
-        fi
-        python "${{ github.action_path }}/scripts/post_pr_comment.py" \
-          --markdown "$MARKDOWN" \
-          --event "$OVK_GITHUB_EVENT"
+        echo '::warning::Legacy OVK evidence lacks a verified source-binding receipt; comment publication is disabled pending protected integration.'
     - name: Set action outputs
       id: set-outputs
       if: always()
@@ -411,7 +360,8 @@ runs:
             }
             exit_code = str(exit_codes.get(decision_state or recommendation, 2))
 
-        check_emitted = "true" if Path(".ovk-check-emitted").exists() else "false"
+        # Publication is deliberately unavailable in this legacy Action.
+        check_emitted = "false"
         github_output = os.environ["GITHUB_OUTPUT"]
         with open(github_output, "a", encoding="utf-8") as handle:
             handle.write(f"decision_state={decision_state}\n")
@@ -430,11 +380,14 @@ runs:
         if [ "$OVK_MODE" != "strict" ]; then
           exit 0
         fi
-        if [ -f .ovk-emit-exit-code ] && [ "$OVK_EMIT_CHECK" = "true" ]; then
-          exit "$(cat .ovk-emit-exit-code)"
-        fi
         if [ -f .ovk-action-exit-code ]; then
-          exit "$(cat .ovk-action-exit-code)"
+          rc="$(cat .ovk-action-exit-code)"
+          # A refutation remains a block; a requested but unavailable publication
+          # must never turn a local allow into a successful strict gate.
+          if [ "$rc" = "0" ] && [ "$OVK_EMIT_CHECK" = "true" ]; then
+            exit 2
+          fi
+          exit "$rc"
         fi
         exit 2
     - name: Upload OVK artifacts
@@ -453,4 +406,3 @@ runs:
           ${{ inputs.bundle-output-dir }}/**
           ovk-branch-metadata.json
           .ovk-pr.diff
-          .ovk-check-emitted

@@ -188,13 +188,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      checks: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Strict emit-check on known-bad diff
+      - name: Strict known-bad fixture with publication requested
         id: ovk
         continue-on-error: true
         uses: ./
@@ -204,12 +203,12 @@ jobs:
           emit-check: "true"
           changed-files: examples/ci_secrets/workflow_secrets_on_pr.diff
           post-comment: "false"
-      - name: Assert strict block and observable check
+      - name: Assert strict block and publication refusal
         run: |
           test "${{ steps.ovk.outcome }}" = "failure"
           test "${{ steps.ovk.outputs.recommendation }}" = "block"
           test "${{ steps.ovk.outputs.exit_code }}" = "1"
-          test "${{ steps.ovk.outputs.check_emitted }}" = "true"
+          test "${{ steps.ovk.outputs.check_emitted }}" = "false"
 
   action_default_diff_dogfood:
     runs-on: ubuntu-latest

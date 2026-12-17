@@ -153,5 +153,18 @@ def test_strict_result_and_check_publication_are_separate_scenarios() -> None:
     by_id = {scenario["id"]: scenario for scenario in scenarios["scenarios"]}
     assert by_id["check_strict_block"]["action_inputs"]["emit-check"] == "false"
     assert by_id["check_strict_emit_check"]["action_inputs"]["emit-check"] == "true"
+    assert by_id["check_strict_emit_check"]["expected_check_emitted"] is False
     assert by_id["check_strict_block"]["expect_exit_code"] == 1
     assert by_id["check_strict_emit_check"]["expect_exit_code"] == 1
+
+
+def test_legacy_action_never_publishes_unbound_evidence() -> None:
+    action = yaml.safe_load((ROOT / "action.yml").read_text(encoding="utf-8"))
+    steps = action["runs"]["steps"]
+    scripts = "\\n".join(step.get("run", "") for step in steps)
+    assert "emit_github_check.py" not in scripts
+    assert "post_pr_comment.py" not in scripts
+    assert 'check_emitted = "false"' in scripts
+    assert "Refuse unbound GitHub Check publication" in {step.get("name") for step in steps}
+    assert "|| install_from_checkout" not in scripts
+    assert '.ovk-check-emitted' in steps[0]["run"]
