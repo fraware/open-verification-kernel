@@ -99,7 +99,10 @@ def test_enforced_authorization_emits_v2_preview_fields() -> None:
         repo="example/repo",
         head_sha="abc",
         use_cache=False,
-        policy=_auth_policy(prefer_deterministic=True),
+        # The assertion below concerns the deterministic refutation path.
+        # Limit the selected backends so optional-solver availability cannot
+        # silently change this test's verification obligation.
+        policy=_auth_policy(prefer_deterministic=True, max_selected_backends=1),
     )
     evidence = evidence_items[0]
     assert evidence.routing_enforced is True
