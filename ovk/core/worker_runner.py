@@ -65,6 +65,8 @@ def run_evaluator_in_worker(
         payload_path.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
         command = (
             sys.executable,
+            "-I",
+            "-B",
             "-m",
             "ovk.workers.deterministic_entry",
             "--evaluator-id",

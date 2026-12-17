@@ -31,6 +31,7 @@ from ovk.core.execution_budget import (
     WorkerResult,
     _SECRET_ENV_DENYLIST,
     _truncate,
+    _without_loader_overrides,
 )
 
 ISOLATION_PROFILE_ID = "oci-sandbox.v1"
@@ -214,7 +215,7 @@ class SandboxedBackendWorker:
         controls = [
             "timeout",
             "environment_allowlist",
-            "output_caps",
+            "output_truncation",
             "network_denied" if not budget.allow_network else "network_enabled_explicit",
             "filesystem_writes_denied" if not budget.allow_repository_write else "repository_write_enabled_explicit",
             "capabilities_dropped",
@@ -254,6 +255,24 @@ class SandboxedBackendWorker:
             )
 
         child_env = self._build_env(env)
+        # PATH used to locate the sandbox wrapper must originate in the parent,
+        # not in an adapter's optional environment overlay.
+        if "PATH" in os.environ:
+            child_env["PATH"] = os.environ["PATH"]
+        else:
+            child_env.pop("PATH", None)
+        limiter = None
+        if budget.max_memory_mb > 0:
+            limiter = shutil.which("prlimit")
+            if limiter is None:
+                return WorkerResult(
+                    exit_code=None, timed_out=False, stdout="",
+                    stderr="sandbox address-space limit requested but prlimit is unavailable",
+                    cwd=str(cwd_resolved), command=tuple(command),
+                    isolation_profile=self.isolation_profile, enforced_controls=(),
+                    tool_digest=tool_digest, worker_image_digest=self.worker_image_digest,
+                    termination_category="isolation_unenforceable",
+                )
         with tempfile.TemporaryDirectory(prefix="ovk-sandbox-") as scratch_dir:
             try:
                 argv = build_bwrap_argv(
@@ -263,6 +282,11 @@ class SandboxedBackendWorker:
                     allow_network=budget.allow_network,
                     allow_repository_write=budget.allow_repository_write,
                 )
+                argv[0] = shutil.which("bwrap") or argv[0]
+                if limiter is not None:
+                    # RLIMIT_AS is inherited per process, not a cgroup/aggregate cap.
+                    limit = int(budget.max_memory_mb) * 1024 * 1024
+                    argv = [limiter, f"--as={limit}:{limit}", "--", *argv]
                 process = subprocess.Popen(
                     argv,
                     cwd=str(cwd_resolved),
@@ -311,7 +335,7 @@ class SandboxedBackendWorker:
                 )
             stdout, stdout_truncated = _truncate(stdout_raw or b"", max_stdout_bytes)
             stderr, stderr_truncated = _truncate(stderr_raw or b"", max_stderr_bytes)
-            if process.returncode and stderr.lstrip().startswith("bwrap:"):
+            if process.returncode and stderr.lstrip().startswith(("bwrap:", "prlimit:")):
                 # The wrapper itself failed. This is not a backend refutation
                 # or a successful isolated execution.
                 return WorkerResult(
@@ -328,6 +352,8 @@ class SandboxedBackendWorker:
                     worker_image_digest=self.worker_image_digest,
                     termination_category="isolation_unenforceable",
                 )
+            if limiter is not None:
+                controls.append("per_process_address_space_limit")
             return WorkerResult(
                 exit_code=int(process.returncode if process.returncode is not None else 1),
                 timed_out=False,
@@ -360,7 +386,7 @@ class SandboxedBackendWorker:
             for existing in list(baseline):
                 if existing.upper() == denied.upper():
                     baseline.pop(existing, None)
-        return baseline
+        return _without_loader_overrides(baseline)
 
     @staticmethod
     def _kill_process_group(process: subprocess.Popen | None) -> None:

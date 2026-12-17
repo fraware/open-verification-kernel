@@ -143,3 +143,22 @@ def test_complete_worker_protocol_preserves_logical_result(status: str) -> None:
     assert outcome.termination == "completed"
     assert outcome.raw_result["status"] == status
     assert outcome.envelope_produced
+
+
+def test_isolated_worker_ignores_checkout_shadow_package(tmp_path: Path, monkeypatch) -> None:
+    data = json.loads(Path("examples/auth_regression/input_admin_bypass.json").read_text(encoding="utf-8"))
+    package = tmp_path / "ovk" / "workers"
+    package.mkdir(parents=True)
+    (package.parent / "__init__.py").write_text("", encoding="utf-8")
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "deterministic_entry.py").write_text(
+        'print(\'{"termination":"completed","exit_code":0,"raw_result":{"status":"pass"}}\')',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    outcome = run_evaluator_in_worker(
+        LocalSubprocessWorker(), evaluator_id="authorization-deterministic",
+        payload={"input": data, "mode": "deterministic"}, timeout_seconds=30, cwd=tmp_path,
+    )
+    assert outcome.envelope_produced, outcome
+    assert outcome.raw_result["status"] == "fail", outcome

@@ -90,6 +90,63 @@ jobs:
           assert outcome.envelope_produced and outcome.termination == "completed", outcome
           assert outcome.raw_result["status"] == "fail", outcome
           PY
+      - name: Challenge sandbox controls with positive controls
+        run: |
+          python - <<'PY'
+          import json
+          import socket
+          import sys
+          import tempfile
+          from pathlib import Path
+          from ovk.core.execution_models import ExecutionBudget
+          from ovk.core.sandbox_worker import SandboxedBackendWorker
+
+          # Only temporary test resources and a host loopback listener are used.
+          program = """
+          import json, pathlib, resource, socket, sys
+          report = {}
+          try:
+              pathlib.Path("write-probe").write_text("child")
+              report["write"] = True
+          except OSError:
+              report["write"] = False
+          try:
+              with socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=1):
+                  report["network"] = True
+          except OSError:
+              report["network"] = False
+          report["address_space_limit"] = resource.getrlimit(resource.RLIMIT_AS)[0]
+          print(json.dumps(report))
+          """
+          import textwrap
+          program = textwrap.dedent(program)
+          with tempfile.TemporaryDirectory(dir=Path.cwd()) as directory:
+              cwd = Path(directory)
+              with socket.socket() as server:
+                  server.bind(("127.0.0.1", 0))
+                  server.listen(4)
+                  port = server.getsockname()[1]
+                  with socket.create_connection(("127.0.0.1", port), timeout=1):
+                      pass
+                  worker = SandboxedBackendWorker()
+                  for permitted in (False, True):
+                      budget = ExecutionBudget(
+                          total_wall_time_seconds=10, per_backend_wall_time_seconds=10,
+                          max_memory_mb=512, max_parallel_backends=1,
+                          allow_network=permitted, allow_repository_write=permitted,
+                      )
+                      result = worker.run_with_budget(
+                          [sys.executable, "-I", "-B", "-c", program, str(port)],
+                          budget=budget, cwd=cwd, timeout_seconds=10,
+                      )
+                      assert result.exit_code == 0, result
+                      report = json.loads(result.stdout)
+                      print("permitted", permitted, report)
+                      assert report["write"] is permitted, report
+                      assert report["network"] is permitted, report
+                      assert report["address_space_limit"] == 512 * 1024 * 1024, report
+                      assert (cwd / "write-probe").exists() is permitted
+          PY
 
   gates:
     needs: unit

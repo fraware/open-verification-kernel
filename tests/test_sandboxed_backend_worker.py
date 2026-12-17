@@ -141,3 +141,14 @@ def test_wrapper_failure_is_not_backend_refutation(tmp_path: Path, monkeypatch) 
     assert result.exit_code is None
     assert result.termination_category == "isolation_unenforceable"
     assert result.enforced_controls == ()
+
+
+def test_sandbox_memory_limit_requires_limiter(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("ovk.core.sandbox_worker.sandbox_available", lambda: True)
+    monkeypatch.setattr("ovk.core.sandbox_worker.shutil.which", lambda _: None)
+    result = SandboxedBackendWorker().run_with_budget(
+        ["true"], budget=_budget(), cwd=tmp_path, timeout_seconds=1,
+    )
+    assert result.exit_code is None
+    assert result.termination_category == "isolation_unenforceable"
+    assert result.enforced_controls == ()
