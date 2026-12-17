@@ -18,6 +18,8 @@ on:
       - 'schemas/protected_effect_profile.schema.json'
       - 'scripts/run_assurance_qualification.py'
       - 'scripts/demo_guarantee_transport.py'
+      - 'scripts/benchmark_pe_reuse_cost.py'
+      - 'tests/test_pe_reuse_cost_benchmark.py'
       - 'tests/test_guarantee_transport_demo.py'
       - 'tests/test_guarantee_assurance_state.py'
       - 'tests/test_assurance_qualification.py'
@@ -58,6 +60,17 @@ jobs:
         with:
           name: guarantee-transport-development
           path: .verification/guarantee-transport-demo/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Run paired verification-cost benchmark
+        run: |
+          pytest -q tests/test_pe_reuse_cost_benchmark.py
+          python -m scripts.benchmark_pe_reuse_cost --output-dir .verification/pe-reuse-cost --sizes 4 16 32 --repeats 3
+      - name: Upload paired verification-cost observations
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pe-reuse-cost-development
+          path: .verification/pe-reuse-cost/
           if-no-files-found: error
           retention-days: 90
       - name: Upload qualification report

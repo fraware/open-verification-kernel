@@ -118,3 +118,7 @@ independent external adoption, a historical certificate oracle, or evidence of
 production soundness. Exclude these cases from any confirmatory partition.
 
 The dedicated Assurance Product Qualification workflow executes the transport regression tests directly on the recorded PR head, in addition to the demonstration. Full CI on this older research base is still a separate gate; no recovery-branch fixes are implicitly imported.
+
+## Paired incremental verification cost experiment
+
+Run `python -m scripts.benchmark_pe_reuse_cost --output-dir /path/to/empty/output --sizes 4 16 32 --repeats 3`. Generated source is committed in real Git histories. For each size, unchanged, one/half/all guard removals and a one-record revocation are compared with fresh full PE evaluation plus sealed evidence on the identical target IR. Order alternates; each incremental trial starts from the same copied seed cache. Count actual requested fresh effect IDs, require agreement of all typed statuses and the expected partition, and report raw paired elapsed times including planning/cache validation/reissue/fresh cache writes. Record compilation and initial seed costs separately. No speed threshold is asserted. The fixture uses trivial resource identity, no synthetic latency or native solver claim. Agreement with the same checker is a regression oracle only, not historical certificate validity or external correctness. Do not mix with the independent evaluation partition.
