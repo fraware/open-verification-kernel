@@ -138,8 +138,9 @@ def test_action_outcomes_are_adjudicated_even_when_action_fails(workflow_name: s
     assert 'steps.ovk.outputs.recommendation' in script
     assert 'steps.ovk.outputs.exit_code' in script
     assert "assert recommendation == expected" in script
-    assert "assert action_recommendation == recommendation" in script
-    assert 'assert action_exit_code in {"0", "1", "2"}' in script
+    assert "assert local_recommendation == recommendation" in script
+    assert 'assert local_exit_code in {"0", "1", "2"}' in script
+    assert 'action_recommendation == "require_human_review"' in script
     assert "assert actual_exit ==" in script
     assert "steps.ovk.outputs.check_emitted" in script
     assert "assert check_emitted == expect_emission" in script
@@ -164,10 +165,9 @@ def test_legacy_action_never_publishes_unbound_evidence() -> None:
     scripts = "\\n".join(step.get("run", "") for step in steps)
     assert "emit_github_check.py" not in scripts
     assert "post_pr_comment.py" not in scripts
-    assert 'check_emitted = "false"' in scripts
     assert "Refuse unbound GitHub Check publication" in {step.get("name") for step in steps}
     assert "|| install_from_checkout" not in scripts
-    assert '.ovk-check-emitted' in steps[0]["run"]
+    assert "legacy_action_outputs.py" in steps[0]["run"]
 
 
 def test_optional_backend_artifacts_require_concrete_digests() -> None:
@@ -185,3 +185,43 @@ def test_optional_backend_artifacts_require_concrete_digests() -> None:
     assert 'cargo kani setup --use-local-bundle' in installer
     assert 'cargo kani setup --yes' not in installer
     assert 'download_and_verify "${bundle_url}"' in installer
+
+
+def test_legacy_outputs_refuse_stale_bundle_and_custom_evidence(tmp_path: Path) -> None:
+    from scripts.legacy_action_outputs import prepare
+
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "ovk-evidence.json").write_text("stale")
+    with pytest.raises(ValueError, match="absent or empty"):
+        prepare(tmp_path, {"OVK_VERIFICATION_MANIFEST": "input.json", "OVK_BUNDLE_OUTPUT_DIR": "bundle"})
+    assert (bundle / "ovk-evidence.json").read_text() == "stale"
+    custom = tmp_path / "custom.json"
+    custom.write_text("stale")
+    with pytest.raises(ValueError, match="custom output already exists"):
+        prepare(tmp_path, {"OVK_USE_CHECK": "false", "OVK_EVIDENCE_OUTPUT": "custom.json"})
+    assert custom.read_text() == "stale"
+
+
+def test_legacy_output_cleanup_and_failed_invocation_never_authorize(tmp_path: Path) -> None:
+    from scripts.legacy_action_outputs import collect, prepare
+
+    evidence = tmp_path / "ovk-evidence.json"
+    evidence.write_text('{"decision":{"merge_recommendation":"allow"}}')
+    (tmp_path / ".ovk-action-exit-code").write_text("0")
+    prepare(tmp_path, {"OVK_USE_CHECK": "true"})
+    assert not evidence.exists()
+    assert not (tmp_path / ".ovk-action-exit-code").exists()
+    evidence.write_text('{"decision":{"merge_recommendation":"allow"}}')
+    result = collect(tmp_path, {"OVK_USE_CHECK":"true", "OVK_PREPARE_OUTCOME":"success", "OVK_CHECK_OUTCOME":"failure"})
+    assert result["recommendation"] == "require_human_review"
+    assert result["local_result_available"] == "false"
+    assert result["check_emitted"] == "false"
+
+
+@pytest.mark.parametrize("value", ["../outside.json", ".", "x/*.json", "x\\nother"])
+def test_legacy_action_rejects_unsafe_output_paths(tmp_path: Path, value: str) -> None:
+    from scripts.legacy_action_outputs import prepare
+
+    with pytest.raises(ValueError):
+        prepare(tmp_path, {"OVK_USE_CHECK":"false", "OVK_EVIDENCE_OUTPUT":value})

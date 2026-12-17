@@ -253,8 +253,11 @@ jobs:
       - name: Assert strict block and publication refusal
         run: |
           test "${{ steps.ovk.outcome }}" = "failure"
-          test "${{ steps.ovk.outputs.recommendation }}" = "block"
-          test "${{ steps.ovk.outputs.exit_code }}" = "1"
+          test "${{ steps.ovk.outputs.local_result_available }}" = "true"
+          test "${{ steps.ovk.outputs.local_recommendation }}" = "block"
+          test "${{ steps.ovk.outputs.local_exit_code }}" = "1"
+          test "${{ steps.ovk.outputs.recommendation }}" = "require_human_review"
+          test "${{ steps.ovk.outputs.exit_code }}" = "2"
           test "${{ steps.ovk.outputs.check_emitted }}" = "false"
 
   action_default_diff_dogfood:
