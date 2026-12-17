@@ -101,6 +101,8 @@ jobs:
           expected = "${{ steps.scenario.outputs.expected_recommendation }}"
           expect_exit = int("${{ steps.scenario.outputs.expect_exit_code }}")
           outcome = "${{ steps.ovk.outcome }}"
+          action_recommendation = "${{ steps.ovk.outputs.recommendation }}"
+          action_exit_code = "${{ steps.ovk.outputs.exit_code }}"
           actual_exit = 0 if outcome == "success" else 1
 
           evidence_paths = [
@@ -112,6 +114,18 @@ jobs:
           assert evidence_path is not None, "expected ovk-evidence.json artifact"
           recommendation = json.loads(evidence_path.read_text(encoding="utf-8"))["decision"]["merge_recommendation"]
           assert recommendation == expected, f"expected recommendation {expected}, got {recommendation}"
+          # A failed installer or a failed artifact upload must not masquerade
+          # as an intentional strict block merely because an evidence file exists.
+          assert action_recommendation == recommendation, (
+              f"Action output recommendation {action_recommendation!r} disagrees with evidence {recommendation!r}"
+          )
+          assert action_exit_code in {"0", "1", "2"}, (
+              f"Action never produced a recognized result exit code: {action_exit_code!r}"
+          )
+          if expect_exit != 0:
+              assert action_exit_code == str(expect_exit), (
+                  f"expected strict result code {expect_exit}, got {action_exit_code}"
+              )
           assert actual_exit == (0 if expect_exit == 0 else 1), (
               f"expected exit behavior {expect_exit}, step outcome was {outcome}"
           )
