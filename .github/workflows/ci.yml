@@ -34,7 +34,7 @@ jobs:
           path: ruff-report.txt
           if-no-files-found: error
       - name: Unit and integration pytest
-        run: pytest -x -vv --tb=long --junitxml=pytest-results.xml
+        run: pytest -vv --tb=long --junitxml=pytest-results.xml
       - name: Upload pytest results on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -209,6 +209,7 @@ jobs:
           test "${{ steps.ovk.outcome }}" = "failure"
           test "${{ steps.ovk.outputs.recommendation }}" = "block"
           test "${{ steps.ovk.outputs.exit_code }}" = "1"
+          test "${{ steps.ovk.outputs.check_emitted }}" = "true"
 
   action_default_diff_dogfood:
     runs-on: ubuntu-latest

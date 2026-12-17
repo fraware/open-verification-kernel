@@ -37,10 +37,47 @@ def test_emit_github_check_dry_run_prints_payload(capsys, tmp_path: Path) -> Non
     assert payload["external_id"] == "ovk:owner/repo:abc123"
 
 
-def test_emit_github_check_missing_evidence_exits_zero(tmp_path: Path) -> None:
+def test_emit_github_check_missing_evidence_fails_closed(tmp_path: Path) -> None:
     missing = tmp_path / "missing.json"
     with patch("sys.argv", ["emit_github_check.py", "--evidence", str(missing)]):
-        assert main() == 0
+        with patch("urllib.request.urlopen") as urlopen:
+            assert main() == 1
+            urlopen.assert_not_called()
+
+
+def test_emit_github_check_missing_target_fails_closed(tmp_path: Path) -> None:
+    evidence = tmp_path / "ovk-evidence.json"
+    _write_evidence(evidence)
+    with patch("sys.argv", ["emit_github_check.py", "--evidence", str(evidence), "--head-sha", ""]):
+        with patch("urllib.request.urlopen") as urlopen:
+            assert main() == 1
+            urlopen.assert_not_called()
+
+
+def test_emit_github_check_missing_token_fails_closed(tmp_path: Path, monkeypatch) -> None:
+    evidence = tmp_path / "ovk-evidence.json"
+    _write_evidence(evidence)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    with patch("sys.argv", [
+        "emit_github_check.py", "--evidence", str(evidence), "--repo", "owner/repo", "--head-sha", "abc123",
+    ]):
+        with patch("urllib.request.urlopen") as urlopen:
+            assert main() == 1
+            urlopen.assert_not_called()
+
+
+def test_emit_github_check_wrong_or_missing_repo_fails_closed(tmp_path: Path, monkeypatch) -> None:
+    evidence = tmp_path / "ovk-evidence.json"
+    _write_evidence(evidence)
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    for repo in ("", "other/repo"):
+        with patch("sys.argv", [
+            "emit_github_check.py", "--evidence", str(evidence), "--repo", repo, "--head-sha", "abc123",
+        ]):
+            with patch("urllib.request.urlopen") as urlopen:
+                assert main() == 1
+                urlopen.assert_not_called()
 
 
 def test_emit_github_check_posts_check_run(tmp_path: Path, monkeypatch) -> None:

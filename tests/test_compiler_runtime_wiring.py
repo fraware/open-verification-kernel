@@ -174,7 +174,10 @@ def test_terraform_plan_compiler_participates_in_obligation() -> None:
     assert evidence.decision["merge_recommendation"] in {"block", "require_human_review"}
 
 
-def test_github_actions_trust_compiler_in_ci_secrets_path() -> None:
+def test_github_actions_trust_compiler_in_ci_secrets_path(monkeypatch) -> None:
+    # As in the FastAPI test, require an actual refutation from the real
+    # deterministic evaluator independently of host-native sandbox availability.
+    monkeypatch.setattr("ovk.core.adapter_runtime.production_backend_worker", LocalSubprocessWorker)
     yaml_text = """
 name: preview
 on:
@@ -204,9 +207,21 @@ jobs:
         repo="r",
         head_sha="h",
         use_cache=False,
-        policy={"routing": {"mode": "shadow", "enforced_lanes": ["ci_secrets"], "prefer_deterministic": True}},
+        policy={
+            "routing": {
+                "mode": "shadow", "enforced_lanes": ["ci_secrets"],
+                "prefer_deterministic": True, "max_selected_backends": 1,
+            },
+            "budget": {"allowed_backends": ["ci-secrets-deterministic"]},
+        },
     )[0]
     assert evidence.compiler["compiler_id"] == "ovk.github_actions.trust_flow.v1"
+    assert len(evidence.backend_claims) == 1, evidence.selected_backends
+    claim = evidence.backend_claims[0]
+    assert claim.backend == "ci-secrets-deterministic", claim.model_dump(mode="json")
+    assert claim.status.value == "fail", {
+        "claim": claim.model_dump(mode="json"), "attempts": evidence.execution_attempts,
+    }
     assert evidence.decision["merge_recommendation"] == "block"
 
 
