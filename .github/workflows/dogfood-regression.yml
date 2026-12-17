@@ -98,6 +98,8 @@ jobs:
           outcome = "${{ steps.ovk.outcome }}"
           action_recommendation = "${{ steps.ovk.outputs.recommendation }}"
           action_exit_code = "${{ steps.ovk.outputs.exit_code }}"
+          check_emitted = "${{ steps.ovk.outputs.check_emitted }}"
+          expect_emission = "${{ steps.scenario.outputs.emit_check }}"
           actual_exit = 0 if outcome == "success" else 1
 
           evidence_paths = [
@@ -123,6 +125,11 @@ jobs:
               )
           assert actual_exit == (0 if expect_exit == 0 else 1), (
               f"expected exit behavior {expect_exit}, step outcome was {outcome}"
+          )
+          assert expect_emission in {"true", "false"}, expect_emission
+          assert check_emitted == expect_emission, (
+              f"expected Check emission={expect_emission}, got {check_emitted!r}; "
+              "a strict result is not proof of Check publication"
           )
           print(f"scenario ${{ matrix.scenario }} passed: {recommendation}, exit={actual_exit}")
           PY

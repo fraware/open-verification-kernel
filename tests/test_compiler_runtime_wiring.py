@@ -10,12 +10,17 @@ from ovk.core.backend_control_plane import BackendControlPlane
 from ovk.core.cbmc_compiler import compile_cbmc_obligation
 from ovk.core.ci_secrets_compiler import compile_ci_secrets_obligation
 from ovk.core.deployment_compiler import compile_deployment_obligation
+from ovk.core.execution_budget import LocalSubprocessWorker
 from ovk.core.execution_models import ExecutionBudget, ExecutionContext
 from ovk.core.infrastructure_compiler import compile_infrastructure_obligation
 from ovk.core.router import RoutingConfig, route_obligation
 
 
-def test_fastapi_source_compiler_changes_obligation_id_and_enforces() -> None:
+def test_fastapi_source_compiler_changes_obligation_id_and_enforces(monkeypatch) -> None:
+    # Exercise the real packaged deterministic evaluator in its supported local
+    # subprocess. Host sandbox selection is tested separately; this test must
+    # demonstrate a refutation, not accept an unavailable worker as a pass.
+    monkeypatch.setattr("ovk.core.adapter_runtime.production_backend_worker", LocalSubprocessWorker)
     base = """
 from fastapi import Depends, FastAPI
 def require_admin():
@@ -64,10 +69,22 @@ def users():
         head_sha="h",
         base_sha="b",
         use_cache=False,
-        policy={"routing": {"mode": "shadow", "enforced_lanes": ["authorization"], "prefer_deterministic": True}},
+        policy={
+            "routing": {
+                "mode": "shadow", "enforced_lanes": ["authorization"],
+                "prefer_deterministic": True, "max_selected_backends": 1,
+            },
+            "budget": {"allowed_backends": ["authorization-deterministic"]},
+        },
     )[0]
     assert evidence.routing_enforced is True
     assert evidence.compiler and evidence.compiler["compiler_id"] == expected_compiler
+    assert len(evidence.backend_claims) == 1, evidence.selected_backends
+    claim = evidence.backend_claims[0]
+    assert claim.backend == "authorization-deterministic", claim.model_dump(mode="json")
+    assert claim.status.value == "fail", {
+        "claim": claim.model_dump(mode="json"), "attempts": evidence.execution_attempts,
+    }
     assert evidence.decision["merge_recommendation"] == "block"
 
 

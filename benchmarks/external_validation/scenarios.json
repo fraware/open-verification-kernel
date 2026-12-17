@@ -4,7 +4,7 @@
     {
       "id": "check_strict_block",
       "kind": "action_check",
-      "description": "Strict mode blocks when secrets appear in untrusted CI context",
+      "description": "Strict mode blocks the unsafe CI-secrets fixture independently of GitHub Check publication",
       "mode": "strict",
       "changed_files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
       "expected_recommendation": "block",
@@ -12,7 +12,7 @@
       "action_inputs": {
         "use-check": "true",
         "changed-files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
-        "emit-check": "true"
+        "emit-check": "false"
       }
     },
     {
