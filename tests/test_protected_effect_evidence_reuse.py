@@ -749,4 +749,25 @@ def test_removed_interpretation_compatibility_invalidates_prior_pass(tmp_path: P
     head.subject.base_sha = base.subject.head_sha
     head.subject.head_sha = "head-b"
     head.interpretation_compatibility_evidence = []
-    _assert_changed_support_refutes_reuse(base, head, tmp_path, expected="unknown")
+    from ovk.core.incremental_assurance import plan_incremental_assurance
+
+    evaluation, fingerprint, evidence = _evidence(base)
+    assert evaluation.status == "pass"
+    assert evaluate_protected_effect_integrity(head)[0].status == "unknown"
+    # This engine is already ineligible under the existing runtime policy.
+    # Do not broaden reuse simply to construct an attractive counterexample.
+    cache = ProtectedEffectEvidenceCache(HardenedResultCache(tmp_path / "cache"))
+    with pytest.raises(ValueError, match="binding_checker_runtime_mismatch"):
+        cache.put(ir=base, protected_effect_id="pe:refund", policy_digest="policy-a",
+                  execution_fingerprint=fingerprint, evidence=evidence, signature_key=TEST_SIGNING_KEY)
+    decision = evaluate_protected_effect_evidence_reuse(
+        evidence, head_ir=head, protected_effect_id="pe:refund",
+        policy_digest="policy-a", current_runtime_fingerprint=fingerprint.runtime_fingerprint,
+        signature_key=TEST_SIGNING_KEY,
+    )
+    assert not decision.eligible
+    assert "binding_checker_runtime_mismatch" in decision.reason_codes
+    assert "semantic_slice_mismatch" in decision.reason_codes, (
+        "missing semantic invalidation despite prior runtime refusal", decision.reason_codes,
+    )
+    assert plan_incremental_assurance(base, head).reverify_effects == ["pe:refund"]

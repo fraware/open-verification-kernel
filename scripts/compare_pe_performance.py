@@ -32,9 +32,13 @@ def assert_historical_failures(path: Path) -> None:
         assert failure is not None, case.attrib["name"]
         assert case.find("error") is None and case.find("skipped") is None
         text = failure.attrib.get("message", "") + (failure.text or "")
-        assert "stale reuse outcome" in text, text
-        assert "assert 'pass' ==" in text, text
-        print("Observed historical stale PASS:", case.attrib["name"])
+        if case.attrib["name"] == "test_removed_interpretation_compatibility_invalidates_prior_pass":
+            assert "missing semantic invalidation despite prior runtime refusal" in text, text
+            print("Observed historical support omission with independent runtime refusal:", case.attrib["name"])
+        else:
+            assert "stale reuse outcome" in text, text
+            assert "assert 'pass' ==" in text, text
+            print("Observed historical stale PASS:", case.attrib["name"])
 
 
 def _samples(path: Path) -> dict:
@@ -97,7 +101,8 @@ def compare(root: Path) -> dict:
             "support_v2_baseline": "a3919560a374ff679e1974e1979130e29f097104",
             "historical_mutation_baseline": "3d360229196092319af74e0c6129a045c8b799a8",
             "matched_pairs": sum(len(rows) for rows in observed.values()),
-            "historical_stale_pass_controls": sorted(CASES),
+            "historical_stale_pass_controls": sorted(CASES - {"test_removed_interpretation_compatibility_invalidates_prior_pass"}),
+            "historical_support_omission_with_runtime_refusal": "test_removed_interpretation_compatibility_invalidates_prior_pass",
             "summary": summary, "profiles": profiles,
             "limitations": ["ABBA block order on one hosted runner; descriptive timing only.",
                             "Same generated fixtures and checker; no independent semantic oracle.",
