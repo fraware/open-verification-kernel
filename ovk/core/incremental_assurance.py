@@ -97,6 +97,15 @@ def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -
         for guard_id in sorted(guard_ids)
         if guard_id in guards_by_id
     ]
+    # The checker discovers candidate bindings by resource pair, not only
+    # by SemanticPath.binding_ids. Commit to every such candidate, including
+    # currently inapplicable candidates that a changed condition may activate.
+    guard_resources = {guard.resource_id for guard in guards}
+    binding_ids.update(
+        binding.binding_id for binding in ir.resource_bindings
+        if binding.authorized_resource_id in guard_resources
+        and binding.acted_resource_id == protected.resource_id
+    )
     bindings = [
         bindings_by_id[binding_id]
         for binding_id in sorted(binding_ids)
@@ -144,7 +153,39 @@ def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -
         key=lambda item: item.contract_id,
     )
 
+    # Domain separate v2 even for an empty extension: v1 records omitted
+    # checker inputs and must never be treated as v2 reuse witnesses.
+    # Preserve list order for additional records; duplicate IDs and order
+    # changes are conservatively invalidating rather than silently normalized.
     payload = {
+        "semantic_slice_schema": "ovk.protected_effect_semantic_slice.v2",
+        "guard_dominance_evidence": [
+            item.model_dump(mode="json") for item in ir.guard_dominance_evidence
+            if item.protected_effect_id == protected_effect_id
+        ],
+        "authorization_cut_set_evidence": [
+            item.model_dump(mode="json") for item in ir.authorization_cut_set_evidence
+            if item.protected_effect_id == protected_effect_id
+        ],
+        "authorization_control_point_evidence": [
+            item.model_dump(mode="json") for item in ir.authorization_control_point_evidence
+            if item.protected_effect_id == protected_effect_id
+        ],
+        # Cut evaluation inspects bypass claims globally (including unscoped
+        # edge claims); compatibility lookup searches the full interpretation
+        # relation. Use conservative global support until narrower closure
+        # is independently established.
+        "bypass_authority_evidence": [
+            item.model_dump(mode="json") for item in ir.bypass_authority_evidence
+        ],
+        "interpretation_compatibility_evidence": [
+            item.model_dump(mode="json") for item in ir.interpretation_compatibility_evidence
+        ],
+        "matching_claims": [
+            item.model_dump(mode="json") for item in ir.claims
+            if protected_effect_id in item.subject_ids
+            and item.claim_kind == "protected_effect_integrity"
+        ],
         "extractor": ir.extractor.model_dump(mode="json"),
         "coverage": ir.coverage.model_dump(mode="json"),
         "assumptions": dict(sorted(ir.assumptions.items())),
@@ -154,6 +195,11 @@ def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -
             guards_by_id[item].model_dump(mode="json")
             for item in sorted(guard_ids)
             if item in guards_by_id
+        ],
+        "pair_candidate_bindings": [
+            item.model_dump(mode="json") for item in ir.resource_bindings
+            if item.authorized_resource_id in guard_resources
+            and item.acted_resource_id == protected.resource_id
         ],
         "bindings": [
             bindings_by_id[item].model_dump(mode="json")
