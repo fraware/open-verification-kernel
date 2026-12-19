@@ -14,7 +14,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from runtime_binding_contract import RuntimeBindingRefusal, verify_runtime_binding
+from runtime_binding_contract import (
+    RuntimeBindingRefusal, _effective_canonical_routes, verify_runtime_binding,
+)
 from test_real_fastapi_runtime import SAFE, _real_fastapi_app
 
 CANONICAL_SOURCE_SHA256 = "55ea023bf8998416e37849252a5d3e34822757edca38e87fa0e979f9efec8e3a"
@@ -59,23 +61,8 @@ class RuntimeBindingTests(unittest.TestCase):
             capture: dict[str, object] = {}
             with _real_fastapi_app(SAFE, binding_capture=capture) as (client, session, writes):
                 app = capture["app"]
-                from fastapi.routing import APIRoute
-                self.assertTrue(
-                    any(
-                        isinstance(route, APIRoute)
-                        and "POST" in route.methods
-                        and route.path == "/protected/{requested_tenant}"
-                        for route in app.routes
-                    ),
-                    [
-                        {
-                            "class": type(route).__module__ + "." + type(route).__name__,
-                            "path": getattr(route, "path", ""),
-                            "methods": sorted(getattr(route, "methods", ()) or ()),
-                        }
-                        for route in app.routes
-                    ],
-                )
+                routes = _effective_canonical_routes(app)
+                self.assertEqual(len(routes), 1)
                 report = self._verify(capture, path, revision, root)
                 self.assertEqual(report["status"], "locally_consistent_at_inspection_time")
                 self.assertEqual(report["subject"]["git_head_commit"], revision)
@@ -173,10 +160,7 @@ class RuntimeBindingTests(unittest.TestCase):
                     handler.__code__ = original_code
 
                 app = capture["app"]
-                route = next(
-                    item for item in app.routes
-                    if getattr(item, "path", "") == "/protected/{requested_tenant}"
-                )
+                route = _effective_canonical_routes(app)[0]
                 original_endpoint = route.endpoint
                 route.endpoint = lambda **kwargs: None
                 try:
