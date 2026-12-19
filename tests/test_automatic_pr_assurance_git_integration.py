@@ -238,3 +238,42 @@ def test_run_check_builds_assurance_diff_from_exact_git_revisions(
     assert unresolved["typed_review_available"] is False
     assert "evidence_signing_key_unavailable" in unresolved["reason_codes"]
     assert not unresolved["guarantees"]
+
+
+    # The source-replay command independently rechecks Git material and uses
+    # fresh model evidence: the prior locally HMAC-signed or cached result is
+    # not imported as a certificate.
+    _git(repo, "checkout", head_sha)
+    report_path = tmp_path / "good-artifact" / "ovk-assurance-review.json"
+    evidence_path = tmp_path / "good-artifact" / "ovk-evidence.json"
+    command = [
+        "verify-assurance-review", str(report_path),
+        "--evidence", str(evidence_path),
+        "--replay-source",
+        "--expected-repo", "example/consumer",
+        "--expected-base", base_sha,
+        "--expected-head", head_sha,
+    ]
+    replayed = runner.invoke(app, command)
+    assert replayed.exit_code == 0, replayed.output
+    assert '"fresh_model_replay_agrees": true' in replayed.output
+    assert '"original_effect_evidence_signature_authenticated": false' in replayed.output
+    assert '"original_historical_certificate_transport_verified": false' in replayed.output
+
+    # An attacker rehashing the entire portable artifact defeats a self-digest.
+    # Fresh checking from the exact committed source must still reject the lie.
+    from ovk.core.portable_assurance import _digest
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report["guarantees"][0]["head_model_status"] = "violated"
+    report.pop("artifact_digest")
+    report["artifact_digest"] = _digest(report)
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    forged = runner.invoke(app, command)
+    assert forged.exit_code == 2, forged.output
+    assert "source replay disagrees" in forged.output
+
+    # A changed HEAD cannot be silently described by a preserved report.
+    _git(repo, "checkout", unsafe_sha)
+    wrong_checkout = runner.invoke(app, command)
+    assert wrong_checkout.exit_code == 2
+    assert "checked-out source HEAD" in wrong_checkout.output
