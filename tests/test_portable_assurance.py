@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 
 from ovk.cli import app
 from ovk.core.bundle import content_digest
+from ovk.core.pr_assurance_review import PullRequestAssuranceReview
 from ovk.core.portable_assurance import (
     PortableAssuranceError,
     build_portable_assurance_review,
@@ -79,9 +80,17 @@ def _review(*, head_status: str = "established") -> dict:
             ],
         },
     }
-    digest = content_digest(payload)
+    # Review digests use Pydantic's fully normalized schema (including
+    # documented default fields), not the shorter hand-built input fixture.
+    normalized = PullRequestAssuranceReview.model_validate(
+        {**payload, "review_digest": "", "review_id": ""}
+    )
+    fields = normalized.model_dump(mode="json")
+    fields.pop("review_id")
+    fields.pop("review_digest")
+    digest = content_digest(fields)
     return {
-        **payload,
+        **fields,
         "review_digest": digest,
         "review_id": f"pr-assurance-{digest[:20]}",
     }
