@@ -64,8 +64,8 @@ jobs:
           lean --version
           root="$(git rev-parse --show-toplevel)"
           sha="$(git rev-parse HEAD)"
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
+          tmp="$RUNNER_TEMP/bounded-certificates"
+          mkdir -p "$tmp"
           python source_subset.py --source fixtures/safe_handler.py \
             --lean-output "$tmp/SafeCertificate.lean" \
             --json-output "$tmp/safe.json" \
@@ -90,3 +90,12 @@ jobs:
           assert report["python_frontend_correspondence_machine_proved"] is False
           assert report["production_reliance_authorized"] is False
           PY
+          sha256sum "$tmp"/*.lean "$tmp"/*.json
+      - name: Preserve independently checked exact-source Lean obligations
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bounded-source-certificates
+          path: ${{ runner.temp }}/bounded-certificates/
+          retention-days: 7
+          if-no-files-found: error
