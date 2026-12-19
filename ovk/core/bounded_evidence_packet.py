@@ -26,6 +26,7 @@ from ovk.core.guarantee_assurance_state import (
     build_guarantee_assurance_snapshot,
 )
 from ovk.core.guarantee_graph import GuaranteeSpec
+from ovk.core.git_source_effect_census import compare_git_effect_census
 from ovk.core.guarantee_manifest import GuaranteeManifest
 from ovk.core.models import VerificationEvidence
 from ovk.core.portable_assurance import PortableAssuranceError
@@ -304,6 +305,34 @@ def verify_bounded_evidence_packet(
     ):
         if captured.get(field) != fresh_capture.get(field):
             raise EvidencePacketError(f"fresh exact-Git source extraction disagrees on {field}")
+    # This is a separate, deliberately conservative source occurrence check.
+    # It covers the entire bounded Git Python tree, not just the extractor's
+    # configured paths. Unresolved aliases/dynamic calls are not admitted as
+    # evidence of source correspondence; no source-program theorem is claimed.
+    try:
+        base_census = compare_git_effect_census(
+            root=root,
+            source_sha=expected_base,
+            base_sha=expected_base,
+            ir=base_ir,
+            expected_profile_digest=captured["protected_effect_profile_digest"],
+        )
+        head_census = compare_git_effect_census(
+            root=root,
+            source_sha=expected_head,
+            base_sha=expected_base,
+            ir=head_ir,
+            expected_profile_digest=captured["protected_effect_profile_digest"],
+        )
+    except (ValueError, KeyError) as error:
+        raise EvidencePacketError(
+            "source occurrence census cannot establish its input universe"
+        ) from error
+    if base_census.status != "matched" or head_census.status != "matched":
+        raise EvidencePacketError(
+            "independent bounded syntactic source census did not match: "
+            f"base={base_census.to_dict()}, head={head_census.to_dict()}"
+        )
     if packet.get("typed_review_digest") != (
         # The digest binds original signed evidence/snapshots and cannot be
         # compared with fresh replay under a different, public test key.
@@ -323,6 +352,11 @@ def verify_bounded_evidence_packet(
         "recomputed_model_guarantee_statuses": dict(sorted(head_statuses.items())),
         "base_model_guarantee_statuses": dict(sorted(base_statuses.items())),
         "fresh_exact_git_extraction_matches_original_ir": True,
+        "independent_declared_sink_syntax_census": {
+            "base": base_census.to_dict(),
+            "head": head_census.to_dict(),
+        },
+        "all_runtime_effects_discovered_independently": False,
         "fresh_checker_result": "bounded_source_ir_only",
         "source_to_model_soundness_independently_proved": False,
         "original_signer_authority_independently_authenticated": False,
