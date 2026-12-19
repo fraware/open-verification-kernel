@@ -188,6 +188,10 @@ def verify_runtime_binding(
     matching = _effective_canonical_routes(app)
     _check(len(matching) == 1, "canonical POST route missing or ambiguous")
     route = matching[0]
+    _check(
+        getattr(route, "dependency_overrides_provider", None) is app,
+        "effective FastAPI route uses a foreign dependency-override provider",
+    )
     _check(route.methods == {"POST"}, "canonical route exposes unexpected HTTP methods")
     _check(getattr(route, "path", None) == "/protected/{requested_tenant}",
            "effective route prefix differs from canonical declaration")
@@ -220,6 +224,7 @@ def verify_runtime_binding(
             "direct_handler_globals_match_expected_callables",
             "imported_authentication_module_export_identity",
             "no_dependency_overrides_at_inspection",
+            "effective_route_override_provider_is_expected_app",
             "route_and_method_identity",
             "direct_single_auth_dependency_identity",
             "unshadowed_exception_and_framework_symbols",
