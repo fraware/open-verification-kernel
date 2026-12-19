@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Linux-only development reference: signed effects in a distinct OS identity.
+"""Development-only Linux separate-UID effect and authenticated admin worker.
 
-The daemon accepts ONLY a bounded JSON {tenant, token} dispatch request over a
-Unix socket. It owns a SQLite database in an owner-only directory and keeps
-only a provisioned Ed25519 public key. An unprivileged application UID must be
-different from this service UID, and raw SQLite writes from the application
-are denied by file-system permissions.
+The application socket dispatches only signed tenant effects. An optional
+separate admin socket admits Ed25519-signed, short-lived, sequence-checked
+revoke/deactivate/install commands from a different Linux UID. Both kinds of
+mutation serialize under the same SQLite BEGIN IMMEDIATE writer lock.
 
-This is not a hardened production daemon: it uses a test bootstrap, lacks a
-real independently authenticated key provisioning channel, rate limiting,
-supervision, audit/log retention and deployed software supply-chain attestation.
+This is a scoped experiment, not a production-hardened daemon or proof of the
+Python/SQLite implementation's refinement to the Lean temporal model.
 """
 
 from __future__ import annotations
@@ -19,18 +17,28 @@ import json
 import os
 import socket
 import socketserver
+import sqlite3
 import stat
 import struct
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
+from authenticated_admin_control import (
+    AdminRefused,
+    AuthenticatedAdministrator,
+    MAX_ADMIN_COMMAND_BYTES,
+)
 from transactional_effect_reference import (
-    CapabilityRefused, ReferenceStore, RegistryAdministrator,
+    CapabilityRefused,
+    ReferenceStore,
+    RegistryAdministrator,
 )
 
 MAX_REQUEST_BYTES = 4096
-MAX_RESPONSES = 16
+MAX_RESPONSES = 64
+MAX_ADMIN_REQUESTS = 64
 
 
 def _validate_owned_path(path: Path, *, mode: int) -> None:
@@ -41,19 +49,24 @@ def _validate_owned_path(path: Path, *, mode: int) -> None:
         raise ValueError(f"{path} is not isolated under expected owner and mode")
 
 
+def _peer_uid(connection: socket.socket) -> int:
+    if not hasattr(socket, "SO_PEERCRED"):
+        raise CapabilityRefused("Linux peer identity unavailable")
+    raw = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+    _pid, peer_uid, _peer_gid = struct.unpack("3i", raw)
+    return peer_uid
+
+
 class _SocketHandler(socketserver.StreamRequestHandler):
+    """The application has only one operation: commit a guarded effect."""
+
     def handle(self) -> None:
-        worker: "IsolatedEffectServer" = self.server  # type: ignore[assignment]
+        worker: IsolatedEffectServer = self.server  # type: ignore[assignment]
         self.request.settimeout(4.0)
         result: dict[str, Any]
         try:
-            if not hasattr(socket, "SO_PEERCRED"):
-                raise CapabilityRefused("Linux peer identity unavailable")
-            raw_peer = self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-            _pid, peer_uid, _peer_gid = struct.unpack("3i", raw_peer)
-            if peer_uid != worker.client_uid:
+            if _peer_uid(self.request) != worker.client_uid:
                 raise CapabilityRefused("unexpected unprivileged client UID")
-
             raw = self.rfile.readline(MAX_REQUEST_BYTES + 1)
             if not raw or len(raw) > MAX_REQUEST_BYTES or not raw.endswith(b"\n"):
                 raise CapabilityRefused("invalid bounded protocol record")
@@ -71,7 +84,9 @@ class _SocketHandler(socketserver.StreamRequestHandler):
             result = {"ok": True, "event_id": event_id}
         except (CapabilityRefused, ValueError, OSError):
             result = {"ok": False, "reason": "authorization_refused"}
-        response = json.dumps(result, sort_keys=True, separators=(",", ":")).encode("ascii")
+        response = json.dumps(
+            result, sort_keys=True, separators=(",", ":")
+        ).encode("ascii")
         self.wfile.write(response + b"\n")
         worker.processed_requests += 1
 
@@ -86,7 +101,47 @@ class IsolatedEffectServer(socketserver.UnixStreamServer):
         self.client_uid = client_uid
         self.processed_requests = 0
         super().__init__(path, _SocketHandler)
-        self.timeout = 6.0
+        self.timeout = 20.0
+
+
+class _AdminHandler(socketserver.StreamRequestHandler):
+    """Administrative authority is independent of the application channel."""
+
+    def handle(self) -> None:
+        service: IsolatedAdminServer = self.server  # type: ignore[assignment]
+        self.request.settimeout(4.0)
+        result: dict[str, Any]
+        try:
+            if _peer_uid(self.request) != service.admin_uid:
+                raise AdminRefused("unexpected administrator OS identity")
+            wire = self.rfile.readline(MAX_ADMIN_COMMAND_BYTES + 1)
+            if (
+                not wire or len(wire) > MAX_ADMIN_COMMAND_BYTES or
+                not wire.endswith(b"\n")
+            ):
+                raise AdminRefused("invalid bounded administration record")
+            sequence = service.control.apply(wire)
+            result = {"ok": True, "sequence": sequence}
+        except (AdminRefused, sqlite3.Error, ValueError, OSError):
+            result = {"ok": False, "reason": "authorization_refused"}
+        response = json.dumps(
+            result, sort_keys=True, separators=(",", ":")
+        ).encode("ascii")
+        self.wfile.write(response + b"\n")
+        service.processed_requests += 1
+
+
+class IsolatedAdminServer(socketserver.UnixStreamServer):
+    allow_reuse_address = False
+
+    def __init__(
+        self, path: str, control: AuthenticatedAdministrator, admin_uid: int,
+    ) -> None:
+        self.control = control
+        self.admin_uid = admin_uid
+        self.processed_requests = 0
+        super().__init__(path, _AdminHandler)
+        self.timeout = 20.0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -97,46 +152,117 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--key-id", required=True)
     parser.add_argument("--client-uid", type=int, required=True)
     parser.add_argument("--max-requests", type=int, default=4)
+    parser.add_argument("--admin-socket", type=Path)
+    parser.add_argument("--admin-public-key-hex")
+    parser.add_argument("--admin-uid", type=int)
+    parser.add_argument("--max-admin-requests", type=int, default=0)
     args = parser.parse_args(argv)
 
     if not sys.platform.startswith("linux") or os.geteuid() == 0:
         parser.error("service must run as nonroot Linux user")
     if args.client_uid in (0, os.geteuid()) or args.client_uid < 0:
-        parser.error("app process must have a separate, nonroot OS UID")
-    if args.max_requests < 1 or args.max_requests > MAX_RESPONSES:
-        parser.error("bounded test server accepts 1-16 requests")
+        parser.error("application must have a separate, nonroot OS UID")
+    if not 1 <= args.max_requests <= MAX_RESPONSES:
+        parser.error("bounded service accepts 1-64 effect requests")
+    admin_settings = (
+        args.admin_socket is not None,
+        args.admin_public_key_hex is not None,
+        args.admin_uid is not None,
+        args.max_admin_requests != 0,
+    )
+    if any(admin_settings) and not all(admin_settings):
+        parser.error("partial administrator configuration is forbidden")
+    admin_enabled = all(admin_settings)
+    if admin_enabled and (
+        args.admin_uid in (0, os.geteuid(), args.client_uid) or
+        args.admin_uid < 0 or not 1 <= args.max_admin_requests <= MAX_ADMIN_REQUESTS
+    ):
+        parser.error("administrator must be a third, nonroot OS identity")
 
     db_dir = args.db.parent.resolve()
     socket_dir = args.socket.parent.resolve()
     _validate_owned_path(db_dir, mode=0o700)
     _validate_owned_path(socket_dir, mode=0o755)
-    if args.db.is_symlink() or args.socket.is_symlink():
-        parser.error("symlinked database or socket is unsupported")
-    if args.db.exists() or args.socket.exists():
-        parser.error("effect store and IPC endpoint must be fresh")
-    try:
-        public_key = bytes.fromhex(args.public_key_hex)
-    except ValueError:
-        parser.error("invalid public key encoding")
-    if len(public_key) != 32:
-        parser.error("expected exact raw Ed25519 32-byte public key")
+    if (
+        args.db.is_symlink() or args.socket.is_symlink() or
+        args.db.exists() or args.socket.exists()
+    ):
+        parser.error("database and application socket must be fresh plain paths")
 
-    # Admin code is used for one-time, test-only service bootstrap. No
-    # administrative request is exposed over the unprivileged IPC protocol.
+    try:
+        issuer_public = bytes.fromhex(args.public_key_hex)
+    except ValueError:
+        parser.error("invalid issuer public key encoding")
+    if len(issuer_public) != 32:
+        parser.error("expected exact raw Ed25519 32-byte issuer key")
+
+    control: AuthenticatedAdministrator | None = None
+    if admin_enabled:
+        if (
+            args.admin_socket.parent.resolve() != socket_dir or
+            args.admin_socket.is_symlink() or args.admin_socket.exists() or
+            args.admin_socket == args.socket
+        ):
+            parser.error("fresh admin socket must share protected socket directory")
+        try:
+            admin_public = bytes.fromhex(args.admin_public_key_hex)
+        except ValueError:
+            parser.error("invalid administrator public key")
+        if len(admin_public) != 32:
+            parser.error("expected raw Ed25519 administrator key")
+        control = AuthenticatedAdministrator(args.db, admin_public)
+
+    # Root-controlled test harness stages the public bootstrap keys. This
+    # bootstrapping mechanism is not independently attested production custody.
     administrator = RegistryAdministrator(args.db)
     administrator.initialize()
-    administrator.install_public_key(args.key_id, public_key)
+    administrator.install_public_key(args.key_id, issuer_public)
     os.chmod(args.db, 0o600)
+    if control is not None:
+        control.initialize()
     store = ReferenceStore(args.db)
-    with IsolatedEffectServer(str(args.socket), store, args.client_uid) as server:
-        os.chmod(args.socket, 0o666)
-        for expected_count in range(1, args.max_requests + 1):
-            server.handle_request()
-            if server.processed_requests != expected_count:
-                raise RuntimeError(
-                    "effect service timed out or failed to handle every expected request"
-                )
-    args.socket.unlink(missing_ok=True)
+
+    admin_server: IsolatedAdminServer | None = None
+    admin_thread: threading.Thread | None = None
+    try:
+        if control is not None:
+            admin_server = IsolatedAdminServer(
+                str(args.admin_socket), control, args.admin_uid,
+            )
+            os.chmod(args.admin_socket, 0o666)
+            admin_thread = threading.Thread(
+                target=admin_server.serve_forever,
+                kwargs={"poll_interval": 0.1},
+                name="authenticated-admin",
+                daemon=True,
+            )
+            admin_thread.start()
+        with IsolatedEffectServer(
+            str(args.socket), store, args.client_uid,
+        ) as server:
+            os.chmod(args.socket, 0o666)
+            for expected_count in range(1, args.max_requests + 1):
+                server.handle_request()
+                if server.processed_requests != expected_count:
+                    raise RuntimeError(
+                        "effect service timed out or missed a bounded request"
+                    )
+    finally:
+        if admin_server is not None:
+            admin_server.shutdown()
+            if admin_thread is not None:
+                admin_thread.join(timeout=5.0)
+                if admin_thread.is_alive():
+                    raise RuntimeError("administrator thread did not terminate")
+            admin_server.server_close()
+            args.admin_socket.unlink(missing_ok=True)
+        args.socket.unlink(missing_ok=True)
+
+    if (
+        admin_server is not None and
+        admin_server.processed_requests != args.max_admin_requests
+    ):
+        raise RuntimeError("unexpected administrative request count")
     return 0
 
 

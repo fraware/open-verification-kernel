@@ -3,6 +3,7 @@ name: OS-Isolated Reference Effect Boundary
 on:
   pull_request:
     paths:
+      - "formal/bounded_authorization_trace/authenticated_admin_control.py"
       - "formal/bounded_authorization_trace/isolated_effect_worker.py"
       - "formal/bounded_authorization_trace/test_isolated_effect_client.py"
       - "formal/bounded_authorization_trace/OS_EFFECT_ISOLATION.md"
@@ -49,7 +50,7 @@ jobs:
           root="$(mktemp -d /tmp/ovk-isolated-effect.XXXXXXXX)"
           chmod 0755 "$root"
           mkdir -m 0755 "$root/code"
-          cp transactional_effect_reference.py isolated_effect_worker.py "$root/code/"
+          cp transactional_effect_reference.py authenticated_admin_control.py isolated_effect_worker.py "$root/code/"
           sudo -n install -d -o nobody -g nogroup -m 0700 "$root/private"
           sudo -n install -d -o nobody -g nogroup -m 0755 "$root/socket"
           worker_pid=""
