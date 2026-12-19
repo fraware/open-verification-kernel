@@ -192,6 +192,36 @@ def _compile_pair(
     return base_ir, head_ir
 
 
+
+def _source_support_deltas(
+    old_ir, new_ir,
+    old_occurrences: list[SourceOccurrence],
+    new_occurrences: list[SourceOccurrence],
+    reusable: set[str],
+) -> dict[str, list[str]]:
+    """Record all differences for source-identical effects, without relaxing reuse."""
+    from ovk.core.incremental_assurance import protected_effect_semantic_slice
+    from scripts.run_pe_source_revision_corpus import _changed_leaf_paths
+
+    def ids(ir, occurrences):
+        by_line = {item.line: item.key for item in occurrences}
+        result = {}
+        for item in ir.protected_effects:
+            span = item.origin.source_range
+            if span is None or span.start_line not in by_line:
+                continue
+            result[by_line[span.start_line]] = item.protected_effect_id
+        return result
+
+    old_ids, new_ids = ids(old_ir, old_occurrences), ids(new_ir, new_occurrences)
+    report = {}
+    for key in sorted(reusable & old_ids.keys() & new_ids.keys()):
+        old_support = protected_effect_semantic_slice(old_ir, old_ids[key])
+        new_support = protected_effect_semantic_slice(new_ir, new_ids[key])
+        report[key] = _changed_leaf_paths(old_support, new_support)
+    return report
+
+
 def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
     """Evaluate every historical revision pair; retain disagreements and gaps."""
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -271,6 +301,9 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
         }
         if len(results) != len(new_ir.protected_effects):
             raise AssertionError("incomplete checker evaluation")
+        support_deltas = _source_support_deltas(
+            old_ir, new_ir, old_occurrences, new_occurrences, oracle_reuse
+        )
         row = {
             "case_id": case["case_id"],
             "repository": head_meta["repository"],
@@ -302,6 +335,7 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
                 "head_coverage": new_ir.coverage.status,
                 "head_unsupported": new_ir.coverage.unsupported_constructs,
             },
+            "source_oracle_reuse_support_changed_paths": support_deltas,
             "unsafe_reuse_keys": unsafe,
             "conservative_excess_reverification_keys": conservative,
             "head_same_checker_statuses": dict(sorted(statuses.items())),
@@ -316,6 +350,13 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
             "unmodeled", len(unmodeled_base), len(unmodeled_head),
             flush=True,
         )
+        for key, changed in support_deltas.items():
+            print(
+                "Cross-repo support delta:",
+                case["case_id"], key,
+                json.dumps(changed[:100]), "count=", len(changed),
+                flush=True,
+            )
         if unsafe:
             raise AssertionError(
                 "unsafe reuse relative to conservative source AST oracle: "
