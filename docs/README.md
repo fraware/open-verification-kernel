@@ -47,6 +47,7 @@ Use this index as the canonical entry point. Each guide covers one topic; cross-
 | [TRUSTED_COMPUTING_BASE.md](TRUSTED_COMPUTING_BASE.md) | Reviewer TCB inventory (registry + Action/App) |
 | [EXTERNAL_PILOT_PLAYBOOK.md](EXTERNAL_PILOT_PLAYBOOK.md) | Advisory→strict rollout on external OSS repos |
 | [PILOT_CASE_STUDIES.md](PILOT_CASE_STUDIES.md) | In-repo pilot metrics and external pilot reporting |
+| [PORTABLE_ASSURANCE_REVIEW.md](PORTABLE_ASSURANCE_REVIEW.md) | Source-revision-bound durable-guarantee diagnostics and limits |
 | [pilots/README.md](pilots/README.md) | Published advisory pilot reports (Python, JS/TS, infra) |
 | [AGENT_REPAIR_LOOP.md](AGENT_REPAIR_LOOP.md) | Counterexample-to-repair workflow for MCP agents |
 | [benchmarks/adoption-summary.json](benchmarks/adoption-summary.json) | Machine-readable adoption metrics (see [BENCHMARK.md](BENCHMARK.md) for field-name notes) |
