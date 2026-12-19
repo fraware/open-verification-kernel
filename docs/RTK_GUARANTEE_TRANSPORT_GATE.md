@@ -162,3 +162,10 @@ stable names conservatively, and isolates unrelated contract changes. The
 Protected Effect checker version is now 0.6.7, invalidating v2 evidence
 for cross-revision reuse. This addresses IR-level support applicability,
 not the independently unproven soundness of source extraction.
+
+The hosted qualification additionally checks out the pre-v3 research head
+`a034eb2` and runs the same directly invoked cache-admission experiment at
+both revisions. The v2 test is expected to accept a sealed PASS after changing
+the lower-level `Repository.load` contract, while v3 rejects it by semantic
+digest. This is a bounded IR-level evidence-applicability counterexample; it
+does not demonstrate a source-level authorization violation.

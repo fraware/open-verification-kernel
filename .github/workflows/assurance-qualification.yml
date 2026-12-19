@@ -20,6 +20,7 @@ on:
       - 'scripts/demo_guarantee_transport.py'
       - 'scripts/benchmark_pe_reuse_cost.py'
       - 'scripts/compare_pe_performance.py'
+      - 'scripts/replay_transitive_cache.py'
       - 'tests/test_protected_effect_evidence_reuse.py'
       - 'tests/test_protected_effect_evaluation.py'
       - 'ovk/core/incremental_**'
@@ -126,6 +127,35 @@ jobs:
           PY
           python -m pytest -q tests/test_protected_effect_evidence_reuse.py -k "$FILTER" --junitxml="$ROOT/corrected-mutations.xml"
           python -m pytest -q tests/test_protected_effect_evaluation.py tests/test_incremental_protected_effect_execution.py
+      - name: Replay the v2 transitive cache bypass and v3 correction
+        run: |
+          set -euo pipefail
+          ROOT="$GITHUB_WORKSPACE/.verification/pe-optimization"
+          OLD="$RUNNER_TEMP/pe-v2-transitive-historical"
+          git worktree add --detach "$OLD" a034eb2dace4da52897102aabf902987efd95711
+          cp tests/test_protected_effect_evidence_reuse.py "$OLD/tests/"
+          cp scripts/replay_transitive_cache.py "$OLD/scripts/"
+          (
+            cd "$OLD"
+            PYTHONPATH="$OLD" python -c 'import ovk; from pathlib import Path; assert Path(ovk.__file__).resolve().is_relative_to(Path.cwd())'
+            PYTHONPATH="$OLD" python -m scripts.replay_transitive_cache \
+              --expected reused --output "$ROOT/transitive-cache-v2.json"
+          )
+          python -m scripts.replay_transitive_cache \
+            --expected reverified --output "$ROOT/transitive-cache-v3.json"
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          root = Path(".verification/pe-optimization")
+          old = json.loads((root / "transitive-cache-v2.json").read_text())
+          current = json.loads((root / "transitive-cache-v3.json").read_text())
+          assert old["cache_admitted"] is True
+          assert old["claim_if_reused"] == "pass"
+          assert current["cache_admitted"] is False
+          assert "semantic_slice_mismatch" in current["reason_codes"]
+          assert old["historical_dependency_changed"] == current["historical_dependency_changed"]
+          print("Historical direct cache accepted changed parent; v3 independently rejected it")
+          PY
       - name: Compare corrected baseline and optimized exact source on one runner
         run: |
           set -euo pipefail
