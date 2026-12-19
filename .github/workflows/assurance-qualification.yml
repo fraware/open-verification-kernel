@@ -97,6 +97,33 @@ jobs:
             set -e
             test "$status" = 1
           )
+          # Same test on the frozen predecessor must fail for the intended
+          # reason: SHA-bound forged plans were accepted before this fix.
+          cp tests/test_incremental_protected_effect_execution.py "$OLD/tests/"
+          (
+            cd "$OLD"
+            set +e
+            PYTHONPATH="$OLD" python -m pytest -q tests/test_incremental_protected_effect_execution.py \
+              -k test_supplied_plan_cannot_bypass_transitive_contract_invalidation \
+              --junitxml="$ROOT/historical-forged-plan.xml"
+            status=$?
+            set -e
+            test "$status" = 1
+          )
+          python - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          path = Path(".verification/pe-optimization/historical-forged-plan.xml")
+          cases = ET.parse(path).findall(".//testcase")
+          assert len(cases) == 1, cases
+          case = cases[0]
+          assert case.attrib["name"] == "test_supplied_plan_cannot_bypass_transitive_contract_invalidation"
+          failure = case.find("failure")
+          assert failure is not None
+          detail = (failure.text or "") + failure.attrib.get("message", "")
+          assert "DID NOT RAISE" in detail and "ValueError" in detail, detail
+          print("Historical caller-plan bypass reproduced: original executor accepted forged plan")
+          PY
           python -m pytest -q tests/test_protected_effect_evidence_reuse.py -k "$FILTER" --junitxml="$ROOT/corrected-mutations.xml"
           python -m pytest -q tests/test_protected_effect_evaluation.py tests/test_incremental_protected_effect_execution.py
       - name: Compare corrected baseline and optimized exact source on one runner
