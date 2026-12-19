@@ -172,6 +172,18 @@ def test_cli_emits_observed_merge_subject_and_keeps_event_pr_head(
     assert bundle["subject"]["head_sha"] == merge_pr["merge"]
     assert bundle["subject"]["base_sha"] == merge_pr["base"]
     assert bundle["subject"]["repo"] == "pilot/repo"
+    # The new artifact must preserve the same independently reconstructed Git
+    # merge-preview subject and identify this as structural, not authenticated.
+    from ovk.core.portable_assurance import validate_portable_assurance_review
+    portable = json.loads((output / "ovk-assurance-review.json").read_text(encoding="utf-8"))
+    raw = (output / "ovk-evidence.json").read_bytes()
+    validate_portable_assurance_review(portable, evidence=bundle, evidence_bytes=raw)
+    assert portable["subject"]["repo"] == "pilot/repo"
+    assert portable["subject"]["head_sha"] == merge_pr["merge"]
+    assert portable["subject"]["base_sha"] == merge_pr["base"]
+    assert portable["source_binding_level"] == "structurally_checked_merge_preview"
+    assert portable["authenticated_verifier_or_signer_provenance"] is False
+    assert portable["production_reliance_authorized"] is False
 
 
 def test_cli_rejects_fake_subject_before_publishing_evidence(merge_pr: dict, tmp_path: Path) -> None:
