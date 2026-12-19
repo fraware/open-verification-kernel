@@ -50,6 +50,7 @@ Use this index as the canonical entry point. Each guide covers one topic; cross-
 | [PORTABLE_ASSURANCE_REVIEW.md](PORTABLE_ASSURANCE_REVIEW.md) | Source-revision-bound durable-guarantee diagnostics and limits |
 | [SOURCE_MODEL_REPLAY.md](SOURCE_MODEL_REPLAY.md) | Fresh exact-Git source-model verification of portable guarantee states |
 | [BOUNDED_ASSURANCE_EVIDENCE_PACKET.md](BOUNDED_ASSURANCE_EVIDENCE_PACKET.md) | Opt-in original signed-effect packet and bounded independent replay |
+| [INDEPENDENT_SOURCE_EFFECT_CENSUS.md](INDEPENDENT_SOURCE_EFFECT_CENSUS.md) | Conservative exact-Git sensitive-call census compared with source IR |
 | [pilots/README.md](pilots/README.md) | Published advisory pilot reports (Python, JS/TS, infra) |
 | [AGENT_REPAIR_LOOP.md](AGENT_REPAIR_LOOP.md) | Counterexample-to-repair workflow for MCP agents |
 | [benchmarks/adoption-summary.json](benchmarks/adoption-summary.json) | Machine-readable adoption metrics (see [BENCHMARK.md](BENCHMARK.md) for field-name notes) |
