@@ -8,7 +8,6 @@ proof of the Lean transition system or deployed Linux security.
 from __future__ import annotations
 
 import concurrent.futures
-import json
 import sqlite3
 import tempfile
 import threading
