@@ -37,11 +37,96 @@ def _json_object(path: Path) -> tuple[dict[str, Any], bytes]:
     return payload, raw
 
 
+def _assurance_appendix(
+    report: dict[str, Any],
+    evidence: dict[str, Any],
+    receipt: dict[str, Any],
+    evidence_bytes: bytes,
+) -> str:
+    """Summarize locally integrity-checked typed model states, never authority."""
+    from collections import Counter
+
+    if report.get("schema_version") != "ovk.portable_assurance_review.v1-development":
+        raise ObservationError("unsupported portable assurance review")
+    if report.get("kind") != "read_only_advisory_model_diagnostic":
+        raise ObservationError("portable assurance has an unexpected authority class")
+    for flag in (
+        "original_effect_evidence_embedded",
+        "independent_source_semantics_verified",
+        "authenticated_verifier_or_signer_provenance",
+        "production_reliance_authorized",
+        "historical_certificate_transport_qualified",
+    ):
+        if report.get(flag) is not False:
+            raise ObservationError("portable assurance falsely asserts authority")
+    artifact_digest = report.get("artifact_digest")
+    fields = dict(report)
+    fields.pop("artifact_digest", None)
+    canonical = json.dumps(
+        fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    ).encode("utf-8")
+    if artifact_digest != hashlib.sha256(canonical).hexdigest():
+        raise ObservationError("portable assurance content digest mismatch")
+    if report.get("lane_evidence_file_sha256") != hashlib.sha256(evidence_bytes).hexdigest():
+        raise ObservationError("portable assurance does not match local lane evidence")
+    source = report.get("subject")
+    if not isinstance(source, dict) or not isinstance(evidence.get("subject"), dict):
+        raise ObservationError("portable assurance source subject is missing")
+    if any(source.get(field) != evidence["subject"].get(field) for field in ("repo", "base_sha", "head_sha")):
+        raise ObservationError("portable assurance differs from lane-evidence subject")
+    if (
+        source.get("head_sha") != receipt.get("evaluated_checkout_commit_sha")
+        or source.get("base_sha") != receipt.get("event_base_sha")
+        or report.get("source_binding_level") != "structurally_checked_merge_preview"
+    ):
+        raise ObservationError("portable assurance is not tied to local merge preview")
+    claims = report.get("guarantees")
+    if not isinstance(claims, list) or any(not isinstance(item, dict) for item in claims):
+        raise ObservationError("portable assurance claims are malformed")
+    available = report.get("typed_review_available")
+    if available is not True and available is not False:
+        raise ObservationError("portable assurance availability is malformed")
+    if available and not claims:
+        raise ObservationError("portable assurance available with no governed claims")
+    if not available and claims:
+        raise ObservationError("portable assurance has unsupported claims")
+
+    if not available:
+        return (
+            "\n### Durable guarantee diagnostic\n\n"
+            "**Source-derived assurance:** unavailable or not applicable. "
+            "No governed guarantee is established by this PR observation. "
+            "Inspect ovk-assurance-review.json for scope and reasons.\n"
+        )
+
+    statuses = [item.get("head_model_status") for item in claims]
+    permitted = {
+        "established", "violated", "unknown", "unbound",
+        "invalid_evidence", "dependency_unestablished",
+    }
+    if any(status not in permitted for status in statuses):
+        raise ObservationError("unknown durable guarantee model state")
+    counts = Counter(statuses)
+    description = ", ".join(f"{key}: {counts[key]}" for key in sorted(counts))
+    return (
+        "\n### Durable guarantee diagnostic\n\n"
+        f"**Source-derived model states:** {len(claims)} governed guarantee(s); {description}.\n\n"
+        "**Interpretation:** these are conditional, source-profile-specific model "
+        "states computed separately from the generic lane decision. Original "
+        "Protected Effect evidence is not embedded in this portable report; "
+        "neither source-model fidelity nor signing-root provenance is independently "
+        "established. A model-level established state is not a native proof of "
+        "the whole source application or authorization to merge. Inspect "
+        "ovk-assurance-review.json and the governed base specification.\n"
+    )
+
+
 def build_summary(
     evidence: dict[str, Any],
     receipt: dict[str, Any],
     evidence_bytes: bytes,
     diff_bytes: bytes,
+    assurance_report: dict[str, Any] | None = None,
 ) -> str:
     """Build a non-authoritative advisory report, rejecting unbound or stale input."""
     if receipt.get("schema_version") != SCHEMA:
@@ -97,7 +182,7 @@ def build_summary(
         raise ObservationError("unknown evidence decision state")
 
     evidence_hash = hashlib.sha256(evidence_bytes).hexdigest()
-    return (
+    summary = (
         "## Open Verification Kernel — advisory PR observation\n\n"
         f"**Recorded scoped decision:** `{state}` (advisory; human review controls the PR).\n\n"
         "| Observation | Exact value |\n"
@@ -118,6 +203,9 @@ def build_summary(
         "and `ovk-source-binding.json` in this job's uploaded OVK artifact. "
         "Carry exact source identities and assumptions into any further review.\n"
     )
+    if assurance_report is not None:
+        summary += _assurance_appendix(assurance_report, evidence, receipt, evidence_bytes)
+    return summary
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -125,6 +213,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--evidence", type=Path, default=Path("ovk-evidence.json"))
     parser.add_argument("--source-binding", type=Path, default=Path("ovk-source-binding.json"))
     parser.add_argument("--diff", type=Path, default=Path(".ovk-pr.diff"))
+    parser.add_argument("--assurance-report", type=Path, help="Local typed guarantee diagnostic artifact")
     parser.add_argument(
         "--output", type=Path,
         default=Path(os.environ["GITHUB_STEP_SUMMARY"]) if os.environ.get("GITHUB_STEP_SUMMARY") else None,
@@ -142,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.portable_output is not None:
             # A report is an output, never an input or a replacement for the
             # runner-owned job summary. Reject collisions before any deletion.
-            protected = (args.evidence, args.source_binding, args.diff, args.output)
+            protected = (args.evidence, args.source_binding, args.diff, args.output, *((args.assurance_report,) if args.assurance_report is not None else ()))
             if args.portable_output.resolve() in {p.resolve() for p in protected}:
                 raise ObservationError("portable output aliases source material or job summary")
             if args.portable_output.is_symlink() or args.portable_output.is_dir():
@@ -153,7 +242,8 @@ def main(argv: list[str] | None = None) -> int:
         evidence, evidence_bytes = _json_object(args.evidence)
         receipt, _ = _json_object(args.source_binding)
         diff_bytes = args.diff.read_bytes()
-        summary = build_summary(evidence, receipt, evidence_bytes, diff_bytes)
+        assurance = _json_object(args.assurance_report)[0] if args.assurance_report is not None else None
+        summary = build_summary(evidence, receipt, evidence_bytes, diff_bytes, assurance)
         if args.portable_output is not None:
             args.portable_output.write_text(summary + "\n", encoding="utf-8", newline="\n")
         # The host owns GITHUB_STEP_SUMMARY; append so this Action composes
