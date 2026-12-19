@@ -838,8 +838,21 @@ def check(
 def verify_assurance_review_cmd(
     report: Path = typer.Argument(..., help="Portable source-derived assurance report JSON."),
     evidence: Path = typer.Option(..., help="Exact locally retained ovk-evidence.json file."),
+    replay_source: bool = typer.Option(
+        False, "--replay-source",
+        help="Freshly re-evaluate the exact checked-out Git source under the same bounded model.",
+    ),
+    expected_repo: Optional[str] = typer.Option(
+        None, "--expected-repo", help="Repository owner/name independently supplied by reviewer.",
+    ),
+    expected_base: Optional[str] = typer.Option(
+        None, "--expected-base", help="40-hex trusted target base Git commit.",
+    ),
+    expected_head: Optional[str] = typer.Option(
+        None, "--expected-head", help="40-hex trusted target HEAD Git commit.",
+    ),
 ) -> None:
-    """Check local review/evidence consistency, not authorization or proof soundness."""
+    """Validate local integrity; optionally replay the source-derived model."""
     from ovk.core.portable_assurance import (
         PortableAssuranceError,
         validate_portable_assurance_review,
@@ -858,6 +871,20 @@ def verify_assurance_review_cmd(
             evidence=evidence_payload,
             evidence_bytes=raw_evidence,
         )
+        replay_result = None
+        if replay_source:
+            from ovk.core.source_replay import replay_portable_assurance
+
+            if not all((expected_repo, expected_base, expected_head)):
+                raise PortableAssuranceError(
+                    "source replay requires --expected-repo, --expected-base and --expected-head"
+                )
+            replay_result = replay_portable_assurance(
+                payload,
+                expected_repo=expected_repo,
+                expected_base=expected_base,
+                expected_head=expected_head,
+            )
     except (OSError, ValueError, TypeError) as error:
         typer.echo(
             f"OVK portable assurance local integrity failure: {error}",
@@ -872,6 +899,13 @@ def verify_assurance_review_cmd(
         "source-model correspondence and signing authority NOT independently checked; "
         "production reliance NOT authorized"
     )
+    if replay_result is not None:
+        typer.echo(json.dumps(replay_result, indent=2, sort_keys=True))
+        typer.echo(
+            "Fresh source-derived model replay agrees with this diagnostic; "
+            "not a verification of original certificate transport, signer "
+            "authority, GitHub event authenticity, or unrestricted source behavior."
+        )
 
 
 @app.command("doctor")
