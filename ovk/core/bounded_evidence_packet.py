@@ -290,7 +290,7 @@ def verify_bounded_evidence_packet(
     )
     # Re-extract from exact source Git objects under approved base declarations.
     # This is a separate local invocation, not an independently proven compiler.
-    replay_result, fresh_capture = _fresh_capture(
+    _replay_result, fresh_capture = _fresh_capture(
         repo=expected_repo, base=expected_base, head=expected_head,
         paths=paths, signing_key=REPLAY_EPHEMERAL_TEST_KEY,
     )
