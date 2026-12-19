@@ -61,6 +61,16 @@ jobs:
           }
           trap cleanup EXIT
           python test_isolated_effect_client.py prepare --out "$root"
+          # The application UID must not be able to rename the socket/private
+          # directories by modifying their *parent* directory, or replace the
+          # worker code/public key before process startup.
+          sudo -n chown root:root "$root"
+          sudo -n chmod 0755 "$root"
+          sudo -n chown -R root:root "$root/code"
+          sudo -n chmod 0755 "$root/code"
+          sudo -n chmod 0444 "$root/code/"*.py
+          sudo -n chown root:root "$root/public-key.hex"
+          sudo -n chmod 0444 "$root/public-key.hex"
           pub="$(cat "$root/public-key.hex")"
           sudo -n -u nobody "$py" -u "$root/code/isolated_effect_worker.py" \
             --db "$root/private/protected.sqlite3" \
