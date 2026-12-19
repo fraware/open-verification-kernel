@@ -178,6 +178,14 @@ def _effect_keys_for_ids(ir, source_effects: list[SourceEffect], effect_ids: set
     return keys
 
 
+def _all_effect_keys(ir, source_effects: list[SourceEffect]) -> set[str]:
+    return _effect_keys_for_ids(
+        ir,
+        source_effects,
+        {item.protected_effect_id for item in ir.protected_effects},
+    )
+
+
 def _evaluation_statuses(ir, source_effects: list[SourceEffect]) -> dict[str, str]:
     by_line = {item.line: item.key for item in source_effects}
     effects = {item.protected_effect_id: item for item in ir.protected_effects}
@@ -227,10 +235,8 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
             )
 
         base_ir, head_ir = _compile(case, base_source, head_source)
-        if len(base_ir.protected_effects) != len(base_source_effects):
-            raise AssertionError("base extractor/source-oracle effect count mismatch")
-        if len(head_ir.protected_effects) != len(head_source_effects):
-            raise AssertionError("head extractor/source-oracle effect count mismatch")
+        base_modeled_keys = _all_effect_keys(base_ir, base_source_effects)
+        head_modeled_keys = _all_effect_keys(head_ir, head_source_effects)
         plan = plan_incremental_assurance(base_ir, head_ir)
         planner_reuse = _effect_keys_for_ids(
             head_ir,
@@ -242,10 +248,12 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
             head_source_effects,
             set(plan.reverify_effects),
         )
-        if planner_reuse | planner_reverify != {item.key for item in head_source_effects}:
-            raise AssertionError("planner partition does not cover every head source effect")
+        if planner_reuse | planner_reverify != head_modeled_keys:
+            raise AssertionError("planner partition does not cover every modeled head effect")
         unsafe_reuse = planner_reuse - oracle_reuse
-        conservative_excess = oracle_reuse - planner_reuse
+        conservative_excess = (oracle_reuse & head_modeled_keys) - planner_reuse
+        unmodeled_base = {item.key for item in base_source_effects} - base_modeled_keys
+        unmodeled_head = {item.key for item in head_source_effects} - head_modeled_keys
 
         rows.append(
             {
@@ -266,6 +274,12 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
                 "planner_source_keys": {
                     "reuse_keys": sorted(planner_reuse),
                     "reverify_keys": sorted(planner_reverify),
+                },
+                "extractor_coverage": {
+                    "base_modeled_keys": sorted(base_modeled_keys),
+                    "head_modeled_keys": sorted(head_modeled_keys),
+                    "unmodeled_base_source_keys": sorted(unmodeled_base),
+                    "unmodeled_head_source_keys": sorted(unmodeled_head),
                 },
                 "unsafe_reuse_keys": sorted(unsafe_reuse),
                 "conservative_excess_reverification_keys": sorted(conservative_excess),
@@ -289,6 +303,8 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
             "and get_current_active_superuser.",
             "Only one vendored source path is compiled; imported dependency "
             "implementation semantics are absent.",
+            "Source sinks omitted by the narrow extractor are reported as coverage "
+            "gaps and excluded from planner-reuse comparisons.",
             "Same-checker head statuses do not establish historical-certificate "
             "applicability or runtime security.",
         ],
