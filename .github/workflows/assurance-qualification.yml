@@ -23,6 +23,10 @@ on:
       - 'scripts/replay_transitive_cache.py'
       - 'scripts/run_pe_source_revision_corpus.py'
       - 'scripts/run_pe_cross_repo_revisions.py'
+      - 'scripts/prepare_pe_blinded_review.py'
+      - 'scripts/score_pe_external_adjudication.py'
+      - 'tests/test_pe_blinded_review.py'
+      - 'docs/research/INDEPENDENT_PE_REVIEW_PROTOCOL.md'
       - 'benchmarks/pe_cross_repo_corpus/**'
       - 'tests/test_pe_cross_repo_revisions.py'
       - 'scripts/benchmark_pe_native_solver_reuse.py'
@@ -103,6 +107,20 @@ jobs:
         with:
           name: pe-cross-repo-development
           path: .verification/pe-cross-repo-corpus/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Validate blinded independent-review packet and scoring contract
+        run: |
+          pytest -q tests/test_pe_blinded_review.py
+          python -m scripts.prepare_pe_blinded_review \
+            --output-dir .verification/pe-blind-review
+      - name: Upload source-only reviewer materials
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pe-reviewer-packet-source-only
+          path: |
+            .verification/pe-blind-review/reviewer_packet.json
+            .verification/pe-blind-review/reviewer_submission_TEMPLATE.json
           if-no-files-found: error
           retention-days: 90
       - name: Measure native Z3 work suppression
