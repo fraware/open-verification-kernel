@@ -66,6 +66,9 @@ class PythonCoreBridgeTests(unittest.TestCase):
             SAFE.replace(b"from reviewed_auth import require_authenticated_tenant",
                          b"from untrusted_auth import require_authenticated_tenant"),
             SAFE.replace(b"@router.post(", b"@router.get("),
+            SAFE.replace(b"Annotated[int, Path(ge=0)]", b"int"),
+            SAFE.replace(b"Path(ge=0)", b"Path(ge=-1)"),
+            SAFE.replace(b"Path(ge=0)", b"Path(gt=-1)"),
             SAFE.replace(b"    protected_write(requested_tenant)",
                          b"    try:\n        protected_write(requested_tenant)\n"
                          b"    finally:\n        pass"),
