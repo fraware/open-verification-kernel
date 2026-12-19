@@ -207,6 +207,7 @@ def test_run_check_builds_assurance_diff_from_exact_git_revisions(
             ],
         )
         assert response.exit_code == 0, response.output
+        assert "### Assurance Diff" in (out / "ovk-pr-comment.md").read_text(encoding="utf-8")
         raw = (out / "ovk-evidence.json").read_bytes()
         evidence = json.loads(raw)
         artifact = json.loads((out / "ovk-assurance-review.json").read_text(encoding="utf-8"))
