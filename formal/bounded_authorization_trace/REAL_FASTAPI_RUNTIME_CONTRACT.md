@@ -90,3 +90,24 @@ Lean, with explicit module resolution, exception propagation, route attachment
 and side-effect preservation. Until that is done, the result must remain a
 conditional empirical check, not a certificate for any external production
 program.
+
+## Enforcing the modeled Nat request domain
+
+A plain Python int annotation permits negative HTTP path values, while the
+Lean source semantics uses natural-number tenants. The new admitted handler
+therefore requires Annotated[int, Path(ge=0)] with an exact import and fixed
+ge=0 bound. The pinned real FastAPI test asserts that /protected/-1 is
+rejected with HTTP 422 and no new sensitive-write event. The annotated
+nonnegative request is not sufficient to authenticate the tenant: the
+reviewed_auth dependency remains a separate external trust obligation.
+
+The adversarial test intentionally replaces the dependency provider with
+one that accepts a request-controlled authenticated_tenant parameter.
+Its successful bypass under this deliberately malicious override demonstrates
+the assumption's necessity; it does not demonstrate a vulnerability in the
+original reviewed provider or establish real-world authentication quality.
+
+The independent PythonCore reference interpreter now compares complete
+protected-event sequences and termination outcomes, not only Boolean write
+presence, for all 54 enumerated fixture/input combinations. This is finite
+differential testing, not a machine proof of CPython-to-Lean correspondence.
