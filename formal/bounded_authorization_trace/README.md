@@ -72,3 +72,77 @@ necessary-condition check: it does not establish that first arrow either.
 A theorem about a toy calculus alone is not product validation. This
 artifact exists to make the soundness claim exact and to facilitate a
 subsequent correspondence theorem and adversarial evaluation.
+
+
+## Concrete source-to-abstract trace simulation
+
+This research extension introduces Source.Stmt, a separate restricted source
+language with skip, fail-closed tenant check, protected write, sequential
+composition and nondeterministic binary branching. It has an inductively
+defined execution relation with concrete trace events and separate normal /
+denied outcomes. It counts effects produced before a subsequent denial.
+
+The Lean theorem executes_refines shows that every unauthorized concrete-model
+execution giving a write event has the matching abstract effect-reachability
+witness; successful execution has abstract continuation. The theorem
+no_unauthorized_source_write derives the bounded source-model safety result
+from a negative abstract checker decision. These theorems are about the
+formally defined restricted language, and their correctness is assessed by
+the pinned Lean 4.35.0 checker.
+
+The Python AST recognizer in source_subset.py accepts one precise real
+FastAPI-like shape: a fixed APIRouter/Depends import, an explicit import
+of require_authenticated_tenant from reviewed_auth, one router construction,
+one statically decorated synchronous POST handler, a requested tenant and
+Boolean flag, and an authenticated tenant supplied through
+Depends(require_authenticated_tenant). Its body supports only direct tenant
+inequality checks
+that raise PermissionError, direct calls to protected_write on the requested
+tenant, pass, sequence, and explicit two-sided conditionals on the flag.
+
+For each supported source, the frontend emits a Source.Stmt term, an exact
+source SHA-256, a normalized AST SHA-256 and a generated Lean theorem
+obligation. CI binds the input to a separately supplied full Git commit,
+compares the checked-out source with the committed Git blob, and then checks
+the generated Lean proposition. Local developer mode lacking that Git check
+is explicitly marked git_subject_bound=false. Unsupported Python constructs
+and changed worktree bytes are rejected.
+
+The trusted binding assumptions are material. The requested and authenticated
+tenant identities must be exact built-in nonnegative integers, and the
+reviewed_auth.require_authenticated_tenant dependency must actually deliver
+a server-authenticated tenant rather than a value controlled by the request.
+The frontend verifies the syntactic Depends binding only; it does not verify
+that imported authentication provider's implementation or that FastAPI
+resolves it correctly. The feature flag must be an exact Boolean, the built-in
+exception must not be redefined, the direct
+protected_write callable must have the reviewed effect semantics, and
+middleware, dependency injection, aliases, monkeypatching and dynamic dispatch
+must not change the execution. Python type annotations do not enforce these
+conditions at runtime.
+
+The tests include an independent empirical reference run of pinned Python
+fixture code under primitive trusted stubs. The proof does not establish
+correctness of the Python frontend, actual CPython execution, the installed
+FastAPI runtime, the environment bindings, or correspondence with OVK's
+full Assurance IR. See issue #239 for the still-open theorem obligations.
+
+### Reproduce
+
+From the formal/bounded_authorization_trace directory:
+
+    lake build
+    lake check --paranoid
+    python3 -m unittest -v test_source_subset
+    python3 source_subset.py --source fixtures/safe_handler.py \
+      --lean-output /tmp/SafeCertificate.lean \
+      --json-output /tmp/safe-obligation.json \
+      --repo-root "$(git rev-parse --show-toplevel)" \
+      --git-head "$(git rev-parse HEAD)" --expect safe
+    lake env lean /tmp/SafeCertificate.lean
+
+The emitted JSON has checked_by_lean=false because the frontend itself cannot
+know or attest whether a trusted kernel check was executed. The Lean-generated
+claim concerns the translated model, not an unrestricted Python program. A
+later independent program/source refinement theorem is essential before any
+application-wide formal safety claim.
