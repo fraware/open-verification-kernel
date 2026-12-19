@@ -7,6 +7,7 @@ on:
       - "formal/bounded_authorization_trace/reference_fastapi_effect.py"
       - "formal/bounded_authorization_trace/test_transactional_effect_reference.py"
       - "formal/bounded_authorization_trace/test_reference_fastapi_effect.py"
+      - "formal/bounded_authorization_trace/test_temporal_effect_differential.py"
       - "formal/bounded_authorization_trace/TRANSACTIONAL_EFFECT_CONTRACT.md"
       - ".github/workflows/transactional-effect-reference.yml"
   workflow_dispatch:
@@ -46,10 +47,11 @@ jobs:
             formal/bounded_authorization_trace/transactional_effect_reference.py \
             formal/bounded_authorization_trace/reference_fastapi_effect.py \
             formal/bounded_authorization_trace/test_transactional_effect_reference.py \
-            formal/bounded_authorization_trace/test_reference_fastapi_effect.py
+            formal/bounded_authorization_trace/test_reference_fastapi_effect.py \
+            formal/bounded_authorization_trace/test_temporal_effect_differential.py
       - name: Test signed capabilities and durable atomic effects
         working-directory: formal/bounded_authorization_trace
         shell: bash
         run: |
           set -euo pipefail
-          python -m unittest -v test_transactional_effect_reference test_reference_fastapi_effect
+          python -m unittest -v test_transactional_effect_reference test_reference_fastapi_effect test_temporal_effect_differential
