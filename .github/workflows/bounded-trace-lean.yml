@@ -36,3 +36,47 @@ jobs:
           lean --version
           test "$(cat lean-toolchain)" = "leanprover/lean4:v4.35.0"
           lake check --paranoid
+
+      - name: Validate concrete Python subset and reference-runtime counterexamples
+        working-directory: formal/bounded_authorization_trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 --version
+          python3 -m unittest -v test_source_subset
+
+      - name: Generate and Lean-check actual source-bound model obligations
+        working-directory: formal/bounded_authorization_trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(mktemp -d)"
+          trap 'rm -rf "$output"' EXIT
+          python3 source_subset.py \
+            --source fixtures/safe_handler.py \
+            --lean-output "$output/SafeCertificate.lean" \
+            --json-output "$output/safe.json" \
+            --expect safe
+          python3 source_subset.py \
+            --source fixtures/unsafe_handler.py \
+            --lean-output "$output/UnsafeCertificate.lean" \
+            --json-output "$output/unsafe.json" \
+            --expect potential_effect
+          python3 source_subset.py \
+            --source fixtures/unsafe_branch.py \
+            --lean-output "$output/BranchCertificate.lean" \
+            --json-output "$output/branch.json" \
+            --expect potential_effect
+          lake env lean "$output/SafeCertificate.lean"
+          lake env lean "$output/UnsafeCertificate.lean"
+          lake env lean "$output/BranchCertificate.lean"
+          if python3 source_subset.py \
+            --source fixtures/unsafe_handler.py \
+            --lean-output "$output/FalseSafe.lean" \
+            --json-output "$output/false-safe.json" \
+            --expect safe; then
+            echo "Unsafe Python source incorrectly received a safe proof obligation"
+            exit 1
+          fi
+          test ! -f "$output/FalseSafe.lean"
+          echo "Restricted source and Lean obligations passed under documented assumptions"
