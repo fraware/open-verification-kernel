@@ -13,6 +13,8 @@ import argparse
 import ast
 import hashlib
 import json
+import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -246,12 +248,73 @@ def generate_lean(stmt: Stmt, *, digest: str, predicted_write: bool) -> str:
     )
 
 
+def read_exact_git_subject(
+    source_path: Path, *, repo_root: Path, expected_head: str
+) -> tuple[bytes, dict[str, object]]:
+    """Read the exact Git blob independently of mutable checkout contents.
+
+    The expected commit must come from the reviewer or trusted CI event, not
+    solely from the generated report. Git object identity is not authentication
+    of the remote, installed Python interpreter, or source-model semantics.
+    """
+    if re.fullmatch(r"[a-f0-9]{40}", expected_head) is None:
+        raise UnsupportedSource("expected Git commit must be 40 lowercase hex digits")
+    root = repo_root.resolve()
+    try:
+        relative = source_path.resolve().relative_to(root).as_posix()
+    except ValueError as exc:
+        raise UnsupportedSource("source path lies outside the specified Git checkout") from exc
+    if not relative or relative.startswith("/") or ".." in Path(relative).parts:
+        raise UnsupportedSource("invalid repository-relative source path")
+
+    def git(*args: str) -> bytes:
+        try:
+            completed = subprocess.run(
+                ["git", "--no-replace-objects", "-C", str(root), *args],
+                capture_output=True, check=False, timeout=15,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise UnsupportedSource("Git object acquisition failed") from exc
+        if completed.returncode != 0:
+            raise UnsupportedSource(f"Git {args[0]} source identity check failed")
+        return completed.stdout.strip() if args[0] == "rev-parse" else completed.stdout
+
+    try:
+        top = git("rev-parse", "--show-toplevel").decode("utf-8")
+        head = git("rev-parse", "--verify", "HEAD").decode("ascii")
+        tree = git("rev-parse", "--verify", expected_head + "^{tree}").decode("ascii")
+        blob_id = git("rev-parse", "--verify", f"{expected_head}:{relative}").decode("ascii")
+        size = int(git("cat-file", "-s", blob_id).decode("ascii").strip())
+    except (UnicodeError, ValueError) as exc:
+        raise UnsupportedSource("Git tree or blob metadata is malformed") from exc
+    if Path(top).resolve() != root or head != expected_head:
+        raise UnsupportedSource("checked-out Git HEAD differs from independent expected commit")
+    if len(tree) != 40 or len(blob_id) != 40:
+        raise UnsupportedSource("Git tree or blob identity is incomplete")
+    if size > MAX_SOURCE_BYTES:
+        raise UnsupportedSource("committed Python source exceeds bounded size")
+    raw = git("show", f"{expected_head}:{relative}")
+    if len(raw) != size:
+        raise UnsupportedSource("Git blob byte count mismatch")
+    if raw != source_path.read_bytes():
+        raise UnsupportedSource("workspace Python source differs from exact Git blob")
+    return raw, {
+        "git_subject_bound": True,
+        "git_head_commit": expected_head,
+        "git_head_tree": tree,
+        "git_source_path": relative,
+        "git_source_blob": blob_id,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--lean-output", type=Path, required=True)
     parser.add_argument("--json-output", type=Path, required=True)
     parser.add_argument("--expect", choices=["safe", "potential_effect"], required=True)
+    parser.add_argument("--git-head", help="Independently supplied exact Git HEAD SHA40")
+    parser.add_argument("--repo-root", type=Path, help="Trusted local checkout root for Git binding")
     args = parser.parse_args(argv)
     try:
         if args.source.is_symlink() or not args.source.is_file():
@@ -260,7 +323,17 @@ def main(argv: list[str] | None = None) -> int:
             path.is_symlink() for path in (args.lean_output, args.json_output)
         ):
             raise UnsupportedSource("ambiguous or symlinked output destination")
-        stmt, identity = parse_source(args.source.read_bytes())
+        if args.git_head is not None or args.repo_root is not None:
+            if args.git_head is None or args.repo_root is None:
+                raise UnsupportedSource("--git-head and --repo-root must be supplied together")
+            raw_source, git_identity = read_exact_git_subject(
+                args.source, repo_root=args.repo_root, expected_head=args.git_head,
+            )
+        else:
+            if args.source.stat().st_size > MAX_SOURCE_BYTES:
+                raise UnsupportedSource("source exceeds bounded 64 KiB limit")
+            raw_source, git_identity = args.source.read_bytes(), {"git_subject_bound": False}
+        stmt, identity = parse_source(raw_source)
         _, may_emit = stmt.abstract_result()
         observed = "potential_effect" if may_emit else "safe"
         if observed != args.expect:
@@ -270,6 +343,7 @@ def main(argv: list[str] | None = None) -> int:
         report = {
             "schema_version": SCHEMA,
             **identity,
+            **git_identity,
             "python_ast_feature_version": "3.11",
             "source_model": stmt.as_json(),
             "model_predicted_status": observed,
