@@ -58,4 +58,5 @@ jobs:
           python -m pytest -q --maxfail=1 \
             tests/test_automatic_pr_assurance_git_integration.py \
             tests/test_portable_assurance.py \
-            tests/test_source_bound_merge_subject.py
+            tests/test_source_bound_merge_subject.py \
+            tests/test_source_effect_census.py
