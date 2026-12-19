@@ -143,22 +143,50 @@ def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -
     principals_by_id = _index(ir.principals, "principal_id")
     conditions_by_id = _index(ir.conditions, "condition_id")
 
+    # A direct use can depend on arbitrarily many lower-level contracts.
+    # Selecting only contract_use.contract_id misses changes to a dependency
+    # that the transitive invalidation planner correctly identifies. Cache
+    # admission is independently callable, so its content address must bind
+    # the full named transitive support, not rely on an external plan.
     contract_ids = {use.contract_id for use in uses}
+    contracts_by_name: dict[str, list] = {}
+    for contract in ir.function_contracts:
+        contracts_by_name.setdefault(contract.qualified_name, []).append(contract)
+    roots = {use.qualified_name for use in uses}
+    roots.update(
+        contract.qualified_name for contract in ir.function_contracts
+        if contract.contract_id in contract_ids
+    )
+    contract_dependency_names: set[str] = set()
+    frontier = list(sorted(roots))
+    while frontier:
+        name = frontier.pop()
+        if name in contract_dependency_names:
+            continue
+        contract_dependency_names.add(name)
+        for contract in contracts_by_name.get(name, []):
+            frontier.extend(
+                dependency for dependency in contract.depends_on
+                if dependency not in contract_dependency_names
+            )
     contracts = sorted(
         [
-            contract
-            for contract in ir.function_contracts
-            if contract.contract_id in contract_ids
+            contract for contract in ir.function_contracts
+            if contract.qualified_name in contract_dependency_names
+            or contract.contract_id in contract_ids
         ],
-        key=lambda item: item.contract_id,
+        key=lambda item: (item.qualified_name, item.contract_id),
+    )
+    unresolved_contract_names = sorted(
+        contract_dependency_names - set(contracts_by_name)
     )
 
-    # Domain separate v2 even for an empty extension: v1 records omitted
+    # Domain separate v3 even for an empty extension: prior revisions omitted
     # checker inputs and must never be treated as v2 reuse witnesses.
     # Preserve list order for additional records; duplicate IDs and order
     # changes are conservatively invalidating rather than silently normalized.
     payload = {
-        "semantic_slice_schema": "ovk.protected_effect_semantic_slice.v2",
+        "semantic_slice_schema": "ovk.protected_effect_semantic_slice.v3",
         "guard_dominance_evidence": [
             item.model_dump(mode="json") for item in ir.guard_dominance_evidence
             if item.protected_effect_id == protected_effect_id
@@ -212,6 +240,8 @@ def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -
             if item in uses_by_id
         ],
         "contracts": [item.model_dump(mode="json") for item in contracts],
+        "contract_dependency_names": sorted(contract_dependency_names),
+        "unresolved_contract_dependency_names": unresolved_contract_names,
         "resources": [
             resources_by_id[item].model_dump(mode="json")
             for item in sorted(resource_ids)

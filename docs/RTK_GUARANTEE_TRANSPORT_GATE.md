@@ -148,3 +148,17 @@ it does not authenticate the provenance of the supplied IR or governing source.
 A paired regression holds the local semantic slice constant while an indirect
 repository contract changes, demonstrating why merely validating cache
 signatures and direct semantic slices does not justify skipping re-verification.
+
+## Transitive cache-support identity (v3)
+
+The direct cache API receives a target Assurance IR but no predecessor plan.
+Consequently, semantic reuse identity must include the complete named
+transitive closure of every referenced function contract. The previous v2
+slice included only directly referenced contract IDs; a changed lower-level
+dependency could leave its digest unchanged even though the incremental planner
+would invalidate the protected effect. V3 hashes all matching declarations
+reachable by depends_on, records unresolved names, handles cycles and duplicate
+stable names conservatively, and isolates unrelated contract changes. The
+Protected Effect checker version is now 0.6.7, invalidating v2 evidence
+for cross-revision reuse. This addresses IR-level support applicability,
+not the independently unproven soundness of source extraction.
