@@ -186,12 +186,8 @@ def _claims(parsed: dict[str, object]) -> CapabilityClaims:
     )
 
 
-class ReferenceStore:
-    """Only public-key verification, replay state and protected effect writes.
-
-    A real deployment must isolate the SQLite file from the request process
-    and remove its raw DB write privileges. No such isolation is claimed here.
-    """
+class _SQLiteAccess:
+    """Shared SQLite connection mechanics, not an access-control boundary."""
 
     def __init__(
         self, database: Path, *,
@@ -211,6 +207,15 @@ class ReferenceStore:
     @staticmethod
     def _transaction(connection: sqlite3.Connection) -> None:
         connection.execute("BEGIN IMMEDIATE")
+
+
+
+class RegistryAdministrator(_SQLiteAccess):
+    """Explicit key/revocation administration, distinct from effect servicing.
+
+    Python object separation does not isolate database privileges; the test
+    process can access both roles. OS/service isolation remains outstanding.
+    """
 
     def initialize(self) -> None:
         """Create a fresh reference database, never provision an issuer secret."""
@@ -292,6 +297,15 @@ class ReferenceStore:
             raise
         finally:
             conn.close()
+
+
+
+class ReferenceStore(_SQLiteAccess):
+    """Public-key verifier and durable effect dispatcher; no admin methods.
+
+    A same-UID attacker with raw SQLite write access still bypasses this
+    reference. Provisioning must occur under a distinct operating identity.
+    """
 
     def _verify_locked(
         self, conn: sqlite3.Connection, token: str,
