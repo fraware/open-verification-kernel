@@ -25,7 +25,7 @@ SCHEMA = "ovk.bounded_fastapi_source_fragment.v1-development"
 
 ASSUMPTIONS = [
     "request and authenticated tenant values are exact builtin nonnegative integers",
-    "authenticated_tenant is supplied by a trusted server binding, never by untrusted request input",
+    "FastAPI Depends(require_authenticated_tenant) must resolve to a separately reviewed fail-closed server authentication provider",
     "the builtin PermissionError constructor is unshadowed and raising it exits this handler",
     "protected_write is the fixed reviewed sink; its call emits exactly one modeled protected write",
     "the router and FastAPI route attachment resolve to the reviewed static application",
@@ -143,7 +143,7 @@ def _function_shape(node: ast.AST) -> ast.FunctionDef:
     args = node.args
     if (
         args.posonlyargs or args.kwonlyargs or args.vararg is not None
-        or args.kwarg is not None or args.defaults or args.kw_defaults
+        or args.kwarg is not None or len(args.defaults) != 1 or args.kw_defaults
         or node.returns is not None or node.type_comment is not None
         or getattr(node, "type_params", [])
         or len(args.args) != 3
@@ -151,8 +151,8 @@ def _function_shape(node: ast.AST) -> ast.FunctionDef:
         raise UnsupportedSource("handler signature is outside the trusted fragment")
     expected = (
         ("requested_tenant", "int"),
-        ("authenticated_tenant", "int"),
         ("feature_flag", "bool"),
+        ("authenticated_tenant", "int"),
     )
     if any(
         item.arg != name or not _name(item.annotation, annotation)
@@ -160,6 +160,11 @@ def _function_shape(node: ast.AST) -> ast.FunctionDef:
         for item, (name, annotation) in zip(args.args, expected, strict=True)
     ):
         raise UnsupportedSource("handler parameters or annotations do not match model contract")
+    # An annotation is not authentication: insist that the trusted tenant
+    # parameter is a FastAPI dependency, not an ordinary request value.
+    dependency = args.defaults[0]
+    if not _call(dependency, "Depends", "require_authenticated_tenant"):
+        raise UnsupportedSource("authenticated tenant must be an explicit reviewed dependency")
     if len(node.decorator_list) != 1:
         raise UnsupportedSource("only one static FastAPI route decorator is supported")
     decorator = node.decorator_list[0]
@@ -188,17 +193,25 @@ def parse_source(data: bytes) -> tuple[Stmt, dict[str, str]]:
         raise UnsupportedSource("source does not parse as UTF-8 Python 3.11 syntax") from exc
     if len(list(ast.walk(tree))) > MAX_STATEMENTS:
         raise UnsupportedSource("source AST exceeds the bounded node budget")
-    if len(tree.body) != 3:
-        raise UnsupportedSource("module must contain exactly a FastAPI import, router and handler")
-    imported, initialized, declared = tree.body
+    if len(tree.body) != 4:
+        raise UnsupportedSource("module must contain exact FastAPI and reviewed-auth imports, router and handler")
+    imported, auth_import, initialized, declared = tree.body
     if not (
         isinstance(imported, ast.ImportFrom)
         and imported.module == "fastapi" and imported.level == 0
-        and len(imported.names) == 1
-        and imported.names[0].name == "APIRouter"
-        and imported.names[0].asname is None
+        and len(imported.names) == 2
+        and [item.name for item in imported.names] == ["APIRouter", "Depends"]
+        and all(item.asname is None for item in imported.names)
     ):
         raise UnsupportedSource("module import is not the reviewed FastAPI constructor")
+    if not (
+        isinstance(auth_import, ast.ImportFrom)
+        and auth_import.module == "reviewed_auth" and auth_import.level == 0
+        and len(auth_import.names) == 1
+        and auth_import.names[0].name == "require_authenticated_tenant"
+        and auth_import.names[0].asname is None
+    ):
+        raise UnsupportedSource("authentication dependency import is unreviewed or modified")
     if not (
         isinstance(initialized, ast.Assign)
         and len(initialized.targets) == 1
