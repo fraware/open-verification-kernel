@@ -20,10 +20,10 @@ from ovk.core.automatic_pr_assurance import build_automatic_pull_request_assuran
 from ovk.core.bundle import content_digest
 from ovk.core.context import build_repository_context
 from ovk.core.evidence_integrity import verify_evidence_digest, verify_evidence_signature
+from ovk.core.guarantee_assurance_ledger import validate_guarantee_assurance_snapshot_structure
 from ovk.core.guarantee_assurance_state import (
     GuaranteeAssuranceSnapshot,
     build_guarantee_assurance_snapshot,
-    validate_guarantee_assurance_snapshot_structure,
 )
 from ovk.core.guarantee_graph import GuaranteeSpec
 from ovk.core.guarantee_manifest import GuaranteeManifest
