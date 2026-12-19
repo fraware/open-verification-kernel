@@ -277,3 +277,27 @@ def test_run_check_builds_assurance_diff_from_exact_git_revisions(
     wrong_checkout = runner.invoke(app, command)
     assert wrong_checkout.exit_code == 2
     assert "checked-out source HEAD" in wrong_checkout.output
+
+
+    # Restore a locally consistent report; refuse a policy that exists in the
+    # workspace but not in the checked target commit.
+    _git(repo, "checkout", head_sha)
+    report.pop("artifact_digest")
+    report["guarantees"][0]["head_model_status"] = "established"
+    report["artifact_digest"] = _digest(report)
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    untrusted_policy = repo / ".verification" / "config.yml"
+    untrusted_policy.write_text(
+        "schema_version: ovk.config.v1\nmode: advisory\n",
+        encoding="utf-8",
+    )
+    injected = runner.invoke(app, command)
+    assert injected.exit_code == 2, injected.output
+    assert "uncommitted verification-policy injection" in injected.output
+    untrusted_policy.unlink()
+
+    wrong_expectation = runner.invoke(
+        app, [*(command[:-1]), "f" * 40]
+    )
+    assert wrong_expectation.exit_code == 2
+    assert "expected source" in wrong_expectation.output
