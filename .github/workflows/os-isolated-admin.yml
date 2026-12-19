@@ -134,10 +134,21 @@ jobs:
           # Real independent app/admin socket races, each audited in SQL.
           for i in $(seq 0 7); do
             printf -v n '%016d' "$i"
-            app "race$i" either &
-            effect_pid=$!
-            administer "$((i + 3))" revoke "race-candidate-$n" allow &
-            admin_pid=$!
+            # Vary who connects first; refuse an all-one-order qualification.
+            # Both paths still execute through independent IPC/SQLite writers.
+            if [ "$((i % 2))" -eq 0 ]; then
+              administer "$((i + 3))" revoke "race-candidate-$n" allow &
+              admin_pid=$!
+              sleep 0.08
+              app "race$i" either &
+              effect_pid=$!
+            else
+              app "race$i" either &
+              effect_pid=$!
+              sleep 0.08
+              administer "$((i + 3))" revoke "race-candidate-$n" allow &
+              admin_pid=$!
+            fi
             wait "$effect_pid"
             wait "$admin_pid"
           done
@@ -201,6 +212,10 @@ jobs:
                   assert committed[0] < revoke[0], (subject, journal)
                   winning_races += 1
           assert len(effects) == 2 + winning_races
+          assert 0 < winning_races < 8, (
+              "must witness both write-first and revoke-first schedules",
+              winning_races,
+          )
           print(
               "SUCCESS: serialized actual SQLite revoke/effect events, "
               f"eight concurrent pairs, {winning_races} write-first races, "
