@@ -164,3 +164,7 @@ rejected before effect execution. The imported Depends authentication provider
 must independently produce an exact nonnegative trusted tenant. Both that
 provider's implementation and actual CPython/FastAPI-to-PythonCore refinement
 remain unproved. See PYTHON_CORE_REFINEMENT.md and issue #239.
+
+## Canonical Lean-owned generated source
+
+A new experimental [Lean-owned FastAPI source generator](CANONICAL_FASTAPI_SOURCE.md) takes a fixed typed PythonCore command term as authoritative input, emits exact Python bytes, and proves a universal unauthorized-write exclusion theorem for the canonical guarded-write model. CI checks the generator's exact bytes against both committed fixtures and exact Git blobs, then validates actual runtime behavior separately. This establishes source-byte provenance, not general CPython/FastAPI interpreter soundness, imported authentication provider security, or OVK Assurance IR correspondence. Normal production/release authority is unchanged.
