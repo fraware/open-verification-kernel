@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
 from reference_fastapi_effect import SAFE_CANONICAL_SHA256, reference_app
-from transactional_effect_reference import ReferenceIssuer, ReferenceStore
+from transactional_effect_reference import ReferenceIssuer, ReferenceStore, RegistryAdministrator
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "safe_handler.py"
 CANONICAL = FIXTURE.read_bytes()
@@ -41,9 +41,10 @@ class ActualSignedFastAPIServiceTests(unittest.TestCase):
         self.store = ReferenceStore(
             Path(self.temp.name) / "effects.sqlite3", clock=self.clock,
         )
-        self.store.initialize()
+        self.admin = RegistryAdministrator(Path(self.temp.name) / "effects.sqlite3", clock=self.clock)
+        self.admin.initialize()
         self.issuer = ReferenceIssuer(Ed25519PrivateKey.generate(), kid="issuer-2026")
-        self.store.install_public_key(self.issuer.kid, self.issuer.public_key_bytes())
+        self.admin.install_public_key(self.issuer.kid, self.issuer.public_key_bytes())
         self.counter = 0
 
     def issue(self, tenant: int = 4, *, expiry: int = 60) -> str:
@@ -134,7 +135,7 @@ class ActualSignedFastAPIServiceTests(unittest.TestCase):
     def test_revocation_after_prior_valid_inspection_blocks_real_http_write(self) -> None:
         token = self.issue(4)
         claim = self.store.inspect(token)
-        self.store.revoke(claim.jti)
+        self.admin.revoke(claim.jti)
         with reference_app(CANONICAL, self.store) as app, TestClient(
             app, raise_server_exceptions=False,
         ) as client:
