@@ -2,11 +2,19 @@
 
 Living release/adoption status for Open Verification Kernel.
 
-**Last reviewed:** 2026-08-26
+**Last program review:** 2026-08-26. **Live GitHub ref readback:** 2026-12-19.
 
-**Current judgment:** `1.3.0-rc.1` is an **engineering release candidate after the merge of final technical-closure PR #23**. It is not yet an attributable `v1.3.0-rc.1` release. The last previously signed immutable release remains `v1.2.1`; evidence from that tag must not be re-attributed to the RC source tree. The exact RC source identity is the final post-documentation candidate SHA that passes the complete exact-head development matrix; later movement of `main` does not redefine or authorize that candidate.
+**Current judgment:** `1.3.0-rc.1` is an **engineering release candidate after the merge of final technical-closure PR #23**. It is not yet an attributable `v1.3.0-rc.1` release. The most recent historical published release tag identified in this audit is `v1.2.1`. GitHub reports its annotated tag object as **unsigned** (`verification.verified=false`, `reason=unsigned`); it must not be presented as a signed or immutable release. Evidence from that tag must not be re-attributed to the RC source tree. The exact RC source identity is the final post-documentation candidate SHA that passes the complete exact-head development matrix; later movement of `main` does not redefine or authorize that candidate.
 
 The authoritative publication procedure is [RELEASE.md](RELEASE.md). The evidence threshold is [ATTRIBUTABLE_PUBLICATION.md](ATTRIBUTABLE_PUBLICATION.md). The generated TCB is [TRUSTED_COMPUTING_BASE.md](TRUSTED_COMPUTING_BASE.md).
+
+## GitHub ref-integrity readback (2026-12-19)
+
+- The public `branches/main` response reports `protected=false`; repository rulesets listing returns `[]`.
+- The Git tag object for `v1.2.1` reports `verification.verified=false` with reason `unsigned`.
+- A separate `branches/main/protection` request returned `403 Resource not accessible by integration`; branch metadata and ruleset facts are observed, detailed administrative settings were not independently inspected.
+- This is a historical release-trust discrepancy, **not** evidence that the checked source code failed its tests, and **not** a conclusion about a future authorized release. See [issue #25](https://github.com/fraware/open-verification-kernel/issues/25).
+- The July/August release-candidate narrative below is retained as historical engineering context and does not authorize an RC today.
 
 ## Release authority
 
@@ -124,7 +132,7 @@ Safe recovery after a partial PyPI/GitHub failure is allowed only when existing 
 | Strict required check | Repository-specific only after trusted inputs and empirical calibration for the intended lane |
 | General production-stable enforcement | **Not claimed** |
 
-Until an attributable `v1.3.0-rc.1` release exists, do not present that tag as a live install pin. Historical `v1.2.1` remains a separate immutable release with its own source and signing evidence.
+Until an attributable `v1.3.0-rc.1` release exists, do not present that tag as a live install pin. Historical `v1.2.1` is a separate published tag on the prior source tree; its tag signature is **not verified** and its ref mutability is **not qualified** by this audit.
 
 ## Remaining external/maintainer evidence for the RC
 
