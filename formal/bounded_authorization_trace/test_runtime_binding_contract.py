@@ -171,6 +171,29 @@ class RuntimeBindingTests(unittest.TestCase):
                     route.endpoint = original_endpoint
                 self._verify(capture, path, revision, root)
 
+    def test_effective_route_dependency_override_provider_replacement_is_rejected(self) -> None:
+        """A malicious effective context can bypass an empty app-level override map."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path, revision = self._checked_git(root)
+            capture: dict[str, object] = {}
+            with _real_fastapi_app(SAFE, binding_capture=capture):
+                self._verify(capture, path, revision, root)
+                app = capture["app"]
+                route = _effective_canonical_routes(app)[0]
+                original = route.dependency_overrides_provider
+
+                class ForeignOverrideProvider:
+                    dependency_overrides: dict[object, object] = {}
+
+                route.dependency_overrides_provider = ForeignOverrideProvider()
+                try:
+                    with self.assertRaises(RuntimeBindingRefusal):
+                        self._verify(capture, path, revision, root)
+                finally:
+                    route.dependency_overrides_provider = original
+                self._verify(capture, path, revision, root)
+
     def test_imported_authentication_module_export_rebinding_is_rejected(self) -> None:
         """A trusted import at load time does not freeze a mutable module."""
         with tempfile.TemporaryDirectory() as directory:
