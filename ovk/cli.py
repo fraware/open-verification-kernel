@@ -802,7 +802,7 @@ def check(
         manifest=output_dir / "ovk-artifact-manifest.json",
         quality_report=output_dir / "ovk-evidence-quality.json",
     )
-    write_standard_run_outputs(result.bundle, paths)
+    write_standard_run_outputs(result.bundle, paths, markdown_override=result.markdown)
     raw_evidence = paths.evidence.read_bytes()
     receipt = read_json_file(source_binding) if source_binding is not None else None
     assurance = build_portable_assurance_review(
