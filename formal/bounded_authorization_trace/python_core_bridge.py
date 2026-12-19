@@ -138,9 +138,9 @@ def parse_python_core(data: bytes) -> tuple[PythonCoreStmt, dict[str, str]]:
         tree = ast.parse(data.decode("utf-8", errors="strict"), feature_version=(3, 11))
     except (UnicodeError, ValueError, SyntaxError) as error:
         raise UnsupportedSource("secondary core Python AST parse failed") from error
-    if len(tree.body) != 4 or type(tree.body[3]) is not ast.FunctionDef:
+    if len(tree.body) != 5 or type(tree.body[4]) is not ast.FunctionDef:
         raise UnsupportedSource("secondary AST module/handler shape differs")
-    core = _read_block(tree.body[3].body, depth=0)
+    core = _read_block(tree.body[4].body, depth=0)
     if core.as_prior_source() != admitted:
         raise UnsupportedSource("independent Python-core parser and prior source admission disagree")
     return core, identities
@@ -201,6 +201,8 @@ def main(argv: list[str] | None = None) -> int:
             **identities,
             **subject,
             "python_core_ast": core.as_json(),
+            "nonnegative_path_constraint_syntax_checked": True,
+            "nonnegative_path_validation_runtime_machine_proved": False,
             "model_status": status,
             "python_ast_frontend_machine_proved": False,
             "concrete_cpython_execution_machine_proved": False,
