@@ -27,6 +27,19 @@ For the bounded default PR Action path, the CLI first validates the Git merge-pr
 cat ovk-review/ovk-assurance-review.json
 ```
 
+A second reviewer may check the local artifact bytes against the exact
+retained lane-evidence file:
+
+```bash
+ovk verify-assurance-review ovk-review/ovk-assurance-review.json \
+  --evidence ovk-review/ovk-evidence.json
+```
+
+Successful local integrity validation exits zero; malformed, mismatched,
+or authority-forging artifacts fail with exit status 2. This only tests local
+consistency and does not authenticate the producing party or establish
+source-program correctness.
+
 The report includes the repository and revisions, the exact lane-evidence file SHA-256, the typed PR-review digest when present, model-level guarantee status transitions, accepted specification/profile digests, effective coverage information, reason codes and an explicit next-review action. It excludes original source files and underlying Protected Effect evidence objects. Guarantee identifiers and digests can still reveal policy metadata: artifact publication needs repository-owner consent.
 
 ## What the status means
