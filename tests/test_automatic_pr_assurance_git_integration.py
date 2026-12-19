@@ -390,8 +390,6 @@ def test_run_check_builds_assurance_diff_from_exact_git_revisions(
         ],
     )
     assert unsafe_verify.exit_code == 0, unsafe_verify.output
-    unsafe_result = json.loads(
-        unsafe_verify.output.split("\nOVK", 1)[0].strip()
-    )
+    unsafe_result, _ = json.JSONDecoder().raw_decode(unsafe_verify.output.lstrip())
     assert unsafe_result["recomputed_model_guarantee_statuses"]["G-WORKSPACE-AGENT-READ"] != "established"
     assert unsafe_result["production_reliance_authorized"] is False
