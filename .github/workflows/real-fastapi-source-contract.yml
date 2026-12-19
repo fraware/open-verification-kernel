@@ -35,3 +35,58 @@ jobs:
         run: |
           set -euo pipefail
           python -m unittest -v test_source_subset test_real_fastapi_runtime
+
+  independent-lean-source-model:
+    name: Generate and kernel-check Git-bound source-model certificates
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact tested Git source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Pin Python 3.11 frontend
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - name: Compile the pinned Lean proof library
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee
+        with:
+          lake-package-directory: formal/bounded_authorization_trace
+          build: "true"
+          test: "false"
+          lint: "false"
+      - name: Check generated Lean source-model obligations at exact Git SHA
+        working-directory: formal/bounded_authorization_trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          lean --version
+          root="$(git rev-parse --show-toplevel)"
+          sha="$(git rev-parse HEAD)"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          python source_subset.py --source fixtures/safe_handler.py \
+            --lean-output "$tmp/SafeCertificate.lean" \
+            --json-output "$tmp/safe.json" \
+            --repo-root "$root" --git-head "$sha" --expect safe
+          python source_subset.py --source fixtures/unsafe_handler.py \
+            --lean-output "$tmp/UnsafeCertificate.lean" \
+            --json-output "$tmp/unsafe.json" \
+            --repo-root "$root" --git-head "$sha" --expect potential_effect
+          python source_subset.py --source fixtures/unsafe_branch.py \
+            --lean-output "$tmp/BranchCertificate.lean" \
+            --json-output "$tmp/branch.json" \
+            --repo-root "$root" --git-head "$sha" --expect potential_effect
+          lake env lean "$tmp/SafeCertificate.lean"
+          lake env lean "$tmp/UnsafeCertificate.lean"
+          lake env lean "$tmp/BranchCertificate.lean"
+          python - "$tmp/safe.json" "$sha" <<'PY'
+          import json, sys
+          report=json.load(open(sys.argv[1], encoding="utf-8"))
+          assert report["git_subject_bound"] is True
+          assert report["git_head_commit"] == sys.argv[2]
+          assert report["checked_by_lean"] is False
+          assert report["python_frontend_correspondence_machine_proved"] is False
+          assert report["production_reliance_authorized"] is False
+          PY
