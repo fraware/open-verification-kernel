@@ -737,6 +737,17 @@ def check(
 ) -> None:
     """Infer, compile, and verify affected lanes for a PR diff."""
     enforce_exit = strict or not advisory
+    # Reserve and invalidate the portable result *before* source collection or
+    # checker execution. Any subsequent exception must not leave a stale PASS.
+    if output_dir.is_symlink():
+        raise typer.BadParameter("refusing symlinked check output directory")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    assurance_path = output_dir / "ovk-assurance-review.json"
+    if assurance_path.is_symlink() or (
+        assurance_path.exists() and not assurance_path.is_file()
+    ):
+        raise typer.BadParameter("refusing unsafe portable assurance output")
+    assurance_path.unlink(missing_ok=True)
     input_path = diff or changed_files
     if source_binding is None:
         files, diff_text = load_diff_or_changed_files(input_path)
@@ -783,18 +794,7 @@ def check(
         preserve_explicit_subject=source_binding is not None,
         use_cache=not no_cache,
     )
-    # Durable guarantee review is a separate, non-authoritative projection.
-    # It must never be smuggled into the signed lane-evidence manifest as proof.
-    if output_dir.is_symlink():
-        raise typer.BadParameter("refusing symlinked check output directory")
-    output_dir.mkdir(parents=True, exist_ok=True)
-    assurance_path = output_dir / "ovk-assurance-review.json"
-    if assurance_path.is_symlink() or (
-        assurance_path.exists() and not assurance_path.is_file()
-    ):
-        raise typer.BadParameter("refusing unsafe portable assurance output")
-    # Do not let a previous successful report survive a failed invocation.
-    assurance_path.unlink(missing_ok=True)
+    # The durable guarantee diagnostic stays separate from lane authorization.
     paths = StandardOutputPaths(
         evidence=output_dir / "ovk-evidence.json",
         markdown=output_dir / "ovk-pr-comment.md",
