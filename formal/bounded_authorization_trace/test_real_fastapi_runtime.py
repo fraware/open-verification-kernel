@@ -7,6 +7,8 @@ real authentication, a complete source-to-model refinement, or the CPython TCB.
 
 from __future__ import annotations
 
+import hashlib
+import marshal
 import sys
 import types
 import unittest
@@ -16,7 +18,7 @@ from unittest.mock import patch
 
 import fastapi
 import httpx
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
 from python_core_bridge import PythonCoreStmt, parse_python_core
@@ -29,7 +31,13 @@ BRANCH = (FIXTURES / "unsafe_branch.py").read_bytes()
 
 
 @contextmanager
-def _real_fastapi_app(source: bytes, *, override_with_request_tenant: bool = False):
+def _real_fastapi_app(
+    source: bytes,
+    *,
+    override_with_request_tenant: bool = False,
+    binding_capture: dict[str, object] | None = None,
+    inherited_router_dependency: object | None = None,
+):
     """Build real FastAPI endpoints under one independently modeled test session."""
     session: dict[str, int] = {"authenticated_tenant": 1}
     observed_writes: list[int] = []
@@ -48,9 +56,39 @@ def _real_fastapi_app(source: bytes, *, override_with_request_tenant: bool = Fal
     }
 
     with patch.dict(sys.modules, {"reviewed_auth": auth_module}):
-        exec(compile(source, "<pinned-review-fixture>", "exec"), globals_, globals_)
+        exec(
+            compile(
+                source, "<pinned-review-fixture>", "exec",
+                dont_inherit=True, optimize=0,
+            ),
+            globals_, globals_,
+        )
         app = FastAPI()
-        app.include_router(globals_["router"])
+        app.include_router(
+            globals_["router"],
+            dependencies=(
+                [Depends(inherited_router_dependency)]
+                if inherited_router_dependency is not None
+                else None
+            ),
+        )
+        if binding_capture is not None:
+            binding_capture.update({
+                "app": app,
+                "source_module_globals": globals_,
+                "expected_handler": globals_["handle"],
+                "expected_auth_provider": reviewed_tenant_dependency,
+                "expected_effect": globals_["protected_write"],
+                # Expected digests are snapshotted independently at fixture
+                # creation; recomputing from a later mutated callable would
+                # silently defeat the in-place bytecode tampering control.
+                "expected_auth_code_sha256": hashlib.sha256(
+                    marshal.dumps(reviewed_tenant_dependency.__code__)
+                ).hexdigest(),
+                "expected_effect_code_sha256": hashlib.sha256(
+                    marshal.dumps(globals_["protected_write"].__code__)
+                ).hexdigest(),
+            })
         if override_with_request_tenant:
             # Deliberately adversarial provider: it accepts the user-supplied
             # authenticated_tenant parameter and defeats the intended server
