@@ -58,6 +58,24 @@ class RuntimeBindingTests(unittest.TestCase):
             path, revision = self._checked_git(root)
             capture: dict[str, object] = {}
             with _real_fastapi_app(SAFE, binding_capture=capture) as (client, session, writes):
+                app = capture["app"]
+                from fastapi.routing import APIRoute
+                self.assertTrue(
+                    any(
+                        isinstance(route, APIRoute)
+                        and "POST" in route.methods
+                        and route.path == "/protected/{requested_tenant}"
+                        for route in app.routes
+                    ),
+                    [
+                        {
+                            "class": type(route).__module__ + "." + type(route).__name__,
+                            "path": getattr(route, "path", ""),
+                            "methods": sorted(getattr(route, "methods", ()) or ()),
+                        }
+                        for route in app.routes
+                    ],
+                )
                 report = self._verify(capture, path, revision, root)
                 self.assertEqual(report["status"], "locally_consistent_at_inspection_time")
                 self.assertEqual(report["subject"]["git_head_commit"], revision)
