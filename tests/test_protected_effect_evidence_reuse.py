@@ -771,3 +771,122 @@ def test_removed_interpretation_compatibility_invalidates_prior_pass(tmp_path: P
         "missing semantic invalidation despite prior runtime refusal", decision.reason_codes,
     )
     assert plan_incremental_assurance(base, head).reverify_effects == ["pe:refund"]
+
+
+def _transitive_contract_pair():
+    """A directly unchanged Service contract that depends on Repository and Store."""
+    from ovk.core.assurance_ir import ContractUse, FunctionContract
+
+    base = _simple_ir()
+    base.function_contracts = [
+        FunctionContract(
+            contract_id="service-v1", qualified_name="Service.refund",
+            derivation="composed", depends_on=["Repository.load"],
+            origin=_origin("service.py"),
+        ),
+        FunctionContract(
+            contract_id="repository-v1", qualified_name="Repository.load",
+            derivation="composed", depends_on=["Store.load"],
+            origin=_origin("repository.py"),
+        ),
+        FunctionContract(
+            contract_id="store-v1", qualified_name="Store.load",
+            origin=_origin("store.py"),
+        ),
+        FunctionContract(
+            contract_id="unrelated-v1", qualified_name="Unrelated.audit",
+            origin=_origin("audit.py"),
+        ),
+    ]
+    base.contract_uses = [
+        ContractUse(
+            use_id="use:service-refund", contract_id="service-v1",
+            qualified_name="Service.refund", resource_id="r:invoice",
+            origin=_origin("routes.py"),
+        )
+    ]
+    base.paths[0].contract_use_ids = ["use:service-refund"]
+    head = base.model_copy(deep=True)
+    head.subject.base_sha = base.subject.head_sha
+    head.subject.head_sha = "head-b"
+    return base, head
+
+
+@pytest.mark.parametrize(
+    ("target", "expect_change"),
+    [
+        ("direct_parent", True),
+        ("transitive_grandparent", True),
+        ("removed_dependency", True),
+        ("unrelated", False),
+    ],
+)
+def test_transitive_contracts_invalidate_standalone_cache_reuse(
+    tmp_path: Path, target: str, expect_change: bool,
+) -> None:
+    """Direct cache admission must not bypass dependency closure via a local slice."""
+    from ovk.core.incremental_assurance import (
+        plan_incremental_assurance, protected_effect_semantic_digest,
+    )
+
+    base, head = _transitive_contract_pair()
+    if target == "direct_parent":
+        head.function_contracts[1].contract_id = "repository-v2"
+    elif target == "transitive_grandparent":
+        head.function_contracts[2].contract_id = "store-v2"
+    elif target == "removed_dependency":
+        head.function_contracts.pop(2)
+    elif target == "unrelated":
+        head.function_contracts[3].contract_id = "unrelated-v2"
+
+    base_digest = protected_effect_semantic_digest(base, "pe:refund")
+    head_digest = protected_effect_semantic_digest(head, "pe:refund")
+    assert (base_digest != head_digest) is expect_change
+    plan = plan_incremental_assurance(base, head)
+    assert ("pe:refund" in plan.reverify_effects) is expect_change
+
+    evaluation, fingerprint, evidence = _evidence(base)
+    assert evaluation.status == "pass"
+    cache = ProtectedEffectEvidenceCache(HardenedResultCache(tmp_path))
+    cache.put(
+        ir=base, protected_effect_id="pe:refund", policy_digest="policy-a",
+        execution_fingerprint=fingerprint, evidence=evidence,
+        signature_key=TEST_SIGNING_KEY,
+    )
+    decision = evaluate_protected_effect_evidence_reuse(
+        evidence, head_ir=head, protected_effect_id="pe:refund",
+        policy_digest="policy-a",
+        current_runtime_fingerprint=fingerprint.runtime_fingerprint,
+        signature_key=TEST_SIGNING_KEY,
+    )
+    reused = cache.reuse_for_head(
+        head_ir=head, protected_effect_id="pe:refund",
+        policy_digest="policy-a",
+        current_runtime_fingerprint=fingerprint.runtime_fingerprint,
+        signature_key=TEST_SIGNING_KEY,
+    )
+    if expect_change:
+        assert not decision.eligible
+        assert "semantic_slice_mismatch" in decision.reason_codes
+        assert reused is None
+    else:
+        assert decision.eligible
+        assert reused is not None
+        assert reused.backend_claims[0].status.value == "pass"
+
+
+def test_contract_dependency_cycle_is_bounded_and_content_sensitive() -> None:
+    """Cycles and repeated stable names cannot hide a transitive declaration change."""
+    from ovk.core.assurance_ir import FunctionContract
+    from ovk.core.incremental_assurance import protected_effect_semantic_digest
+
+    base, head = _transitive_contract_pair()
+    base.function_contracts[2].depends_on = ["Service.refund"]
+    head = base.model_copy(deep=True)
+    head.function_contracts.append(FunctionContract(
+        contract_id="duplicate-repository-v1", qualified_name="Repository.load",
+        depends_on=["Store.load"], origin=_origin("repository_alias.py"),
+    ))
+    base_digest = protected_effect_semantic_digest(base, "pe:refund")
+    assert protected_effect_semantic_digest(base, "pe:refund") == base_digest
+    assert protected_effect_semantic_digest(head, "pe:refund") != base_digest

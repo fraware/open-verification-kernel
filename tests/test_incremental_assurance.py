@@ -373,7 +373,7 @@ def test_incremental_evaluation_runs_only_selected_effects_and_binds_head_digest
     invoice.identity_term = ResourceIdentityTerm.symbol("body.invoice_id")
 
     plan = plan_incremental_assurance(base, head)
-    results = evaluate_incremental_reverification(head, plan)
+    results = evaluate_incremental_reverification(head, plan, base=base)
 
     assert plan.reverify_effects == ["pe:refund"]
     assert [result.protected_effect_id for result in results] == ["pe:refund"]
@@ -382,7 +382,7 @@ def test_incremental_evaluation_runs_only_selected_effects_and_binds_head_digest
     different_head.resources[0].identity_term = ResourceIdentityTerm.symbol("other.invoice_id")
 
     with pytest.raises(ValueError, match="head digest does not match"):
-        evaluate_incremental_reverification(different_head, plan)
+        evaluate_incremental_reverification(different_head, plan, base=base)
 
 
 def test_incremental_evaluation_is_empty_when_all_semantics_are_reusable() -> None:
@@ -391,4 +391,28 @@ def test_incremental_evaluation_is_empty_when_all_semantics_are_reusable() -> No
     plan = plan_incremental_assurance(base, head)
 
     assert plan.reverify_effects == []
-    assert evaluate_incremental_reverification(head, plan) == []
+    assert evaluate_incremental_reverification(head, plan, base=base) == []
+
+
+def test_standalone_selective_evaluator_rejects_tampered_partition() -> None:
+    """An authentic head digest does not make an arbitrary result subset safe."""
+    base = _two_effect_ir()
+    head = deepcopy(base)
+    head.subject.head_sha = "next"
+    plan = plan_incremental_assurance(base, head)
+    forged = plan.model_copy(deep=True)
+    forged.reverify_effects = ["pe:refund"]
+    forged.semantic_reuse_candidates = ["pe:delete"]
+
+    with pytest.raises(ValueError, match="partition does not match canonical"):
+        evaluate_incremental_reverification(head, forged, base=base)
+    assert evaluate_incremental_reverification(head, plan, base=base) == []
+
+
+def test_standalone_evaluator_requires_base_ir() -> None:
+    """The base IR is an explicit input to the completeness check."""
+    base = _two_effect_ir()
+    head = deepcopy(base)
+    plan = plan_incremental_assurance(base, head)
+    with pytest.raises(TypeError, match="base"):
+        evaluate_incremental_reverification(head, plan)
