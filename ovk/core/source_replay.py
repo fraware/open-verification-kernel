@@ -95,12 +95,14 @@ def _checked_git_subject(
     # for unchanged config paths, so explicitly require that its bytes match
     # committed target material (and reject untracked policy injection).
     config = root / POLICY_REPOSITORY_PATH
-    try:
-        committed = _git(root, "show", f"{head}:{POLICY_REPOSITORY_PATH}")
-    except PortableAssuranceError:
+    tracked_policy_paths = _text(root, "ls-tree", "--name-only", head, "--", POLICY_REPOSITORY_PATH)
+    if not tracked_policy_paths:
         if config.exists() or config.is_symlink():
             raise PortableAssuranceError("uncommitted verification-policy injection")
     else:
+        if tracked_policy_paths != POLICY_REPOSITORY_PATH:
+            raise PortableAssuranceError("unexpected Git policy path identity")
+        committed = _git(root, "show", f"{head}:{POLICY_REPOSITORY_PATH}")
         if config.is_symlink() or not config.is_file() or config.read_bytes() != committed:
             raise PortableAssuranceError("workspace verification policy differs from target Git source")
 
