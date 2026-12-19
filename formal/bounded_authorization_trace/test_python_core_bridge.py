@@ -117,6 +117,8 @@ class PythonCoreBridgeTests(unittest.TestCase):
             self.assertIn("ifTenantMismatch", lean_src)
             self.assertIn("raisePermission", lean_src)
             self.assertIn("PythonCore.lowerUnauthorized", lean_src)
+            self.assertIn("theorem bounded_core_no_unauthorized_write", lean_src)
+            self.assertIn("PythonCore.no_unauthorized_write", lean_src)
             self.assertIn(info["source_sha256"], lean_src)
 
             # A second invocation whose Git blob or expectation no longer
@@ -168,6 +170,10 @@ class PythonCoreBridgeTests(unittest.TestCase):
             )
             self.assertEqual(admitted.returncode, 0, admitted.stderr)
             self.assertIn("= true := by decide", output.read_text(encoding="utf-8"))
+            self.assertNotIn(
+                "theorem bounded_core_no_unauthorized_write",
+                output.read_text(encoding="utf-8"),
+            )
             self.assertEqual(json.loads(report.read_text())["model_status"], "potential_effect")
 
 
