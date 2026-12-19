@@ -222,6 +222,30 @@ def _source_support_deltas(
     return report
 
 
+
+def _source_checker_statuses(
+    ir, occurrences: list[SourceOccurrence],
+) -> dict[str, str]:
+    """Bind fresh checker results to source keys; never infer a certificate."""
+    by_line = {item.line: item.key for item in occurrences}
+    effects = {item.protected_effect_id: item for item in ir.protected_effects}
+    results = evaluate_protected_effect_integrity(ir)
+    if len(results) != len(effects):
+        raise AssertionError("checker result count differs from represented effects")
+    statuses = {}
+    for evaluation in results:
+        effect = effects[evaluation.protected_effect_id]
+        source_range = effect.origin.source_range
+        line = source_range.start_line if source_range is not None else None
+        if line not in by_line:
+            raise ValueError("checker result lacks source-bound occurrence")
+        key = by_line[line]
+        if key in statuses:
+            raise ValueError("multiple checker results mapped to one source occurrence")
+        statuses[key] = evaluation.status
+    return dict(sorted(statuses.items()))
+
+
 def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
     """Evaluate every historical revision pair; retain disagreements and gaps."""
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -292,15 +316,17 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
         conservative = sorted((oracle_reuse & new_modelled) - selected_reuse)
         unmodeled_base = sorted({item.key for item in old_occurrences} - old_modelled)
         unmodeled_head = sorted({item.key for item in new_occurrences} - new_modelled)
-        # With no imported guard implementations, these results cannot be used
-        # as authorization judgments. Record actual statuses for diagnosis.
-        results = evaluate_protected_effect_integrity(new_ir)
-        statuses = {
-            item.protected_effect_id: item.status
-            for item in results
+        # A source-identical effect is not an eligible historical certificate.
+        # Record fresh base/head checker statuses independently and explicitly:
+        # only a source effect with a prior PASS even has the possibility of
+        # certified reuse, pending signed evidence and strict admission checks.
+        base_statuses = _source_checker_statuses(old_ir, old_occurrences)
+        head_statuses = _source_checker_statuses(new_ir, new_occurrences)
+        baseline_pass_keys = {
+            key for key, status in base_statuses.items() if status == "pass"
         }
-        if len(results) != len(new_ir.protected_effects):
-            raise AssertionError("incomplete checker evaluation")
+        source_pass_candidates = oracle_reuse & baseline_pass_keys
+        planner_pass_candidates = selected_reuse & baseline_pass_keys
         support_deltas = _source_support_deltas(
             old_ir, new_ir, old_occurrences, new_occurrences, oracle_reuse
         )
@@ -336,9 +362,15 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
                 "head_unsupported": new_ir.coverage.unsupported_constructs,
             },
             "source_oracle_reuse_support_changed_paths": support_deltas,
+            "base_same_checker_source_statuses": base_statuses,
+            "head_same_checker_source_statuses": head_statuses,
+            "base_checker_pass_source_keys": sorted(baseline_pass_keys),
+            "source_oracle_reusable_with_base_checker_pass_keys": sorted(source_pass_candidates),
+            "planner_reusable_with_base_checker_pass_keys": sorted(planner_pass_candidates),
+            "signed_prior_pass_evidence_supplied": False,
             "unsafe_reuse_keys": unsafe,
             "conservative_excess_reverification_keys": conservative,
-            "head_same_checker_statuses": dict(sorted(statuses.items())),
+            "head_same_checker_statuses": head_statuses,
         }
         rows.append(row)
         print(
@@ -347,6 +379,8 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
             "oracle", len(oracle_reuse),
             "reused", len(selected_reuse),
             "unsafe", len(unsafe),
+            "prior_checker_PASS", len(baseline_pass_keys),
+            "potential_PASS_reuse", len(planner_pass_candidates),
             "unmodeled", len(unmodeled_base), len(unmodeled_head),
             flush=True,
         )
@@ -370,6 +404,13 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
         "independently_adjudicated": False,
         "adjudication_status": "not_collected",
         "repositories": sorted({row["repository"] for row in rows}),
+        "baseline_checker_pass_total": sum(
+            len(item["base_checker_pass_source_keys"]) for item in rows
+        ),
+        "potential_pass_reuse_total": sum(
+            len(item["planner_reusable_with_base_checker_pass_keys"]) for item in rows
+        ),
+        "actual_certified_cache_reuses": 0,
         "cases": rows,
         "limitations": [
             "The source-only AST oracle is project-maintained and deliberately conservative.",
@@ -377,6 +418,8 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
             "Source profiles assign synthetic static resources for occurrence tracking, not actual authorization semantics.",
             "Unsupported source constructs, dynamic routes and unmodeled sinks are not proof of safe behavior.",
             "Full checker results do not independently certify historical reuse applicability.",
+            "A source-identical occurrence with a baseline FAIL/UNKNOWN is not a reusable PASS certificate.",
+            "No sealed historical PASS evidence was seeded; semantic reuse selections are not actual cache hits.",
             "No blinded external labels or consenting external adoption are established.",
         ],
     }
