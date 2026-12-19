@@ -113,9 +113,10 @@ class TransactionalEffectTests(unittest.TestCase):
         self.clock.now += 10
         self.service.commit(token, 4)
         self.assertEqual(len(self.service.effects()), 1)
+        remaining = self.token(4)
         self.clock.now = True
         with self.assertRaises(CapabilityRefused):
-            self.service.inspect(self.token(4))
+            self.service.inspect(remaining)
 
     def test_wrong_issuer_signing_key_and_public_key_rotation(self) -> None:
         attacker = ReferenceIssuer(Ed25519PrivateKey.generate(), kid=self.issuer.kid)
