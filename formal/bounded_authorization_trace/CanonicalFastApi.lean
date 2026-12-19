@@ -87,6 +87,9 @@ def reviewedSafeSource : String :=
   ++ "    protected_write(requested_tenant)\n"
 
 /-- Structural equality for the exact canonical safe source string. -/
+-- Full byte-string reduction exceeds Lean's default elaborator recursion limit.
+-- Increase only this theorem's definitional-equality budget; proof stays kernel checked.
+set_option maxRecDepth 8192 in
 theorem safe_source_matches_reviewed_literal :
     renderSource safe = reviewedSafeSource := by
   rfl
