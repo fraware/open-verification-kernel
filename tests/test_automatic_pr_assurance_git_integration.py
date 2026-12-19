@@ -5,6 +5,10 @@ import subprocess
 from pathlib import Path
 
 from ovk.core.check import run_check
+from ovk.core.portable_assurance import (
+    build_portable_assurance_review,
+    validate_portable_assurance_review,
+)
 
 
 SECURE_ROUTE = """
@@ -157,3 +161,27 @@ def test_run_check_builds_assurance_diff_from_exact_git_revisions(
     assert "### Guarantee Diff" in result.markdown
     assert "### Assurance Diff" in result.markdown
     assert "current_established_reused" in result.markdown
+
+    # A real two-revision Git check must preserve the typed guarantee result
+    # in a portable diagnostic, not just transient stdout or an internal plan.
+    evidence_payload = result.bundle.model_dump(mode="json")
+    evidence_bytes = json.dumps(evidence_payload, sort_keys=True).encode("utf-8")
+    portable = build_portable_assurance_review(
+        plan=result.plan,
+        evidence=evidence_payload,
+        evidence_bytes=evidence_bytes,
+    )
+    validate_portable_assurance_review(
+        portable, evidence=evidence_payload, evidence_bytes=evidence_bytes,
+    )
+    assert portable["typed_review_available"] is True
+    assert portable["source_binding_level"] == "caller_or_event_supplied"
+    assert portable["subject"]["base_sha"] == base_sha
+    assert portable["subject"]["head_sha"] == head_sha
+    assert [claim["guarantee_id"] for claim in portable["guarantees"]] == [
+        "G-WORKSPACE-AGENT-READ"
+    ]
+    assert portable["guarantees"][0]["head_model_status"] == "established"
+    assert portable["guarantees"][0]["head_evidence_origin"] == "reused"
+    assert portable["historical_certificate_transport_qualified"] is False
+    assert portable["production_reliance_authorized"] is False
