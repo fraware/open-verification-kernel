@@ -44,6 +44,7 @@ def _validate_owned_path(path: Path, *, mode: int) -> None:
 class _SocketHandler(socketserver.StreamRequestHandler):
     def handle(self) -> None:
         worker: "IsolatedEffectServer" = self.server  # type: ignore[assignment]
+        self.request.settimeout(4.0)
         result: dict[str, Any]
         try:
             if not hasattr(socket, "SO_PEERCRED"):
@@ -72,6 +73,7 @@ class _SocketHandler(socketserver.StreamRequestHandler):
             result = {"ok": False, "reason": "authorization_refused"}
         response = json.dumps(result, sort_keys=True, separators=(",", ":")).encode("ascii")
         self.wfile.write(response + b"\n")
+        worker.processed_requests += 1
 
 
 class IsolatedEffectServer(socketserver.UnixStreamServer):
@@ -82,7 +84,9 @@ class IsolatedEffectServer(socketserver.UnixStreamServer):
     ) -> None:
         self.store = store
         self.client_uid = client_uid
+        self.processed_requests = 0
         super().__init__(path, _SocketHandler)
+        self.timeout = 6.0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -126,8 +130,12 @@ def main(argv: list[str] | None = None) -> int:
     store = ReferenceStore(args.db)
     with IsolatedEffectServer(str(args.socket), store, args.client_uid) as server:
         os.chmod(args.socket, 0o666)
-        for _ in range(args.max_requests):
+        for expected_count in range(1, args.max_requests + 1):
             server.handle_request()
+            if server.processed_requests != expected_count:
+                raise RuntimeError(
+                    "effect service timed out or failed to handle every expected request"
+                )
     args.socket.unlink(missing_ok=True)
     return 0
 
