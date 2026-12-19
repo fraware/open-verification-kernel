@@ -32,9 +32,12 @@ def write_standard_run_outputs(
     paths: StandardOutputPaths,
     *,
     validate_outputs: bool = True,
+    markdown_override: str | None = None,
 ) -> None:
     """Write evidence, Markdown, attestation, and optional release support artifacts."""
-    markdown = render_bundle_markdown(bundle)
+    # The unified check path includes the separately computed, conditional
+    # guarantee review. Hash and attest the actual Markdown bytes written.
+    markdown = markdown_override if markdown_override is not None else render_bundle_markdown(bundle)
     attestation = bundle_to_statement(bundle)
 
     evidence_payload = bundle.model_dump(mode="json")
