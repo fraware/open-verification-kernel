@@ -16,6 +16,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -307,6 +308,24 @@ def read_exact_git_subject(
     }
 
 
+def _atomic_text_output(path: Path, payload: str) -> None:
+    """Write an output under a fresh temporary name, then replace atomically."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="\n",
+            prefix=".bounded-source-", suffix=".tmp",
+            dir=path.parent, delete=False,
+        ) as handle:
+            temporary = Path(handle.name)
+            handle.write(payload)
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
@@ -316,13 +335,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--git-head", help="Independently supplied exact Git HEAD SHA40")
     parser.add_argument("--repo-root", type=Path, help="Trusted local checkout root for Git binding")
     args = parser.parse_args(argv)
+    # Initialized only after input/output alias safety has been checked.
+    safe_outputs: tuple[Path, Path] | None = None
     try:
         if args.source.is_symlink() or not args.source.is_file():
             raise UnsupportedSource("source must be an ordinary file")
-        if args.lean_output == args.json_output or any(
-            path.is_symlink() for path in (args.lean_output, args.json_output)
-        ):
-            raise UnsupportedSource("ambiguous or symlinked output destination")
+        outputs = (args.lean_output, args.json_output)
+        if any(path.is_symlink() or (path.exists() and not path.is_file()) for path in outputs):
+            raise UnsupportedSource("unsafe output destination")
+        resolved = (args.source.resolve(), *(path.resolve() for path in outputs))
+        if len(set(resolved)) != 3:
+            raise UnsupportedSource("output may not alias input source or another output")
+        safe_outputs = outputs
+        # Invalid or aborted repeat invocations must not preserve an earlier
+        # successful certificate or its accompanying status sidecar.
+        for path in safe_outputs:
+            path.unlink(missing_ok=True)
         if args.git_head is not None or args.repo_root is not None:
             if args.git_head is None or args.repo_root is None:
                 raise UnsupportedSource("--git-head and --repo-root must be supplied together")
@@ -354,19 +382,23 @@ def main(argv: list[str] | None = None) -> int:
             "production_reliance_authorized": False,
             "runtime_contract_assumptions": ASSUMPTIONS,
         }
-        args.lean_output.parent.mkdir(parents=True, exist_ok=True)
-        args.json_output.parent.mkdir(parents=True, exist_ok=True)
-        args.lean_output.write_text(
+        _atomic_text_output(
+            args.lean_output,
             generate_lean(
                 stmt, digest=identity["source_sha256"], predicted_write=may_emit
             ),
-            encoding="utf-8",
         )
-        args.json_output.write_text(
+        _atomic_text_output(
+            args.json_output,
             json.dumps(report, sort_keys=True, indent=2) + "\n",
-            encoding="utf-8",
         )
     except (UnsupportedSource, OSError, ValueError) as error:
+        if safe_outputs is not None:
+            for path in safe_outputs:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
         parser.exit(status=2, message=f"source fragment unqualified: {error}\n")
     print(f"bounded model translated: {observed}; Lean proof check still required")
     return 0
