@@ -99,10 +99,12 @@ def _assurance_appendix(
             "Inspect ovk-assurance-review.json for scope and reasons.\n"
         )
 
-    statuses = [item.get("head_model_status") for item in claims]
+    # A removed or missing head guarantee has no current model state. This is
+    # not a successful establishment; describe it as not_present.
+    statuses = [item.get("head_model_status") or "not_present" for item in claims]
     permitted = {
         "established", "violated", "unknown", "unbound",
-        "invalid_evidence", "dependency_unestablished",
+        "invalid_evidence", "dependency_unestablished", "not_present",
     }
     if any(status not in permitted for status in statuses):
         raise ObservationError("unknown durable guarantee model state")
