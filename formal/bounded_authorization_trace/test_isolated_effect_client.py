@@ -16,7 +16,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import pwd
 import socket
+import struct
 import sqlite3
 import time
 from pathlib import Path
@@ -55,6 +57,14 @@ def _call(path: Path, token: str, tenant: int) -> dict[str, object]:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
         conn.settimeout(4.0)
         conn.connect(str(path))
+        # The client independently expects the service to run under nobody,
+        # not under the unprivileged application's own OS identity.
+        credentials = conn.getsockopt(
+            socket.SOL_SOCKET, socket.SO_PEERCRED, 12,
+        )
+        _pid, server_uid, _server_gid = struct.unpack("3i", credentials)
+        if server_uid != pwd.getpwnam("nobody").pw_uid:
+            raise AssertionError("connected endpoint has untrusted service UID")
         conn.sendall(record)
         with conn.makefile("rb") as handle:
             raw = handle.readline(4097)
@@ -81,6 +91,28 @@ def exercise(directory: Path, socket_path: Path, private_db_path: Path) -> None:
 
     if os.geteuid() == 0:
         raise AssertionError("application test must run as nonroot")
+    # Ownership of a child socket directory is insufficient if the client
+    # can rename the directory through a writable parent directory.
+    try:
+        os.rename(
+            socket_path.parent,
+            socket_path.parent.with_name("app-controlled-hijack"),
+        )
+    except PermissionError:
+        pass
+    else:
+        raise AssertionError("application could replace the service socket directory")
+    for protected_file in (
+        directory / "code" / "isolated_effect_worker.py",
+        directory / "public-key.hex",
+    ):
+        try:
+            with protected_file.open("ab") as output:
+                output.write(b"altered")
+        except PermissionError:
+            pass
+        else:
+            raise AssertionError(f"unprivileged app could modify {protected_file}")
     try:
         private_db_path.parent.iterdir().__next__()
     except PermissionError:
