@@ -92,7 +92,7 @@ def reviewedSafeSource : String :=
 
 theorem safe_source_matches_reviewed_literal :
     renderSource safe = reviewedSafeSource := by
-  simpa only [renderSource, reviewedSafeSource, safe_body_matches_reviewed_literal]
+  simp only [renderSource, reviewedSafeSource, safe_body_matches_reviewed_literal]
 
 /-- Safe is a model-level negative unauthorized-effect result. -/
 theorem safe_model_result :
