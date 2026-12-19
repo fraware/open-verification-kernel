@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import subprocess
+import sys
 import tempfile
 import types
 import unittest
@@ -168,6 +169,24 @@ class RuntimeBindingTests(unittest.TestCase):
                         self._verify(capture, path, revision, root)
                 finally:
                     route.endpoint = original_endpoint
+                self._verify(capture, path, revision, root)
+
+    def test_imported_authentication_module_export_rebinding_is_rejected(self) -> None:
+        """A trusted import at load time does not freeze a mutable module."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path, revision = self._checked_git(root)
+            capture: dict[str, object] = {}
+            with _real_fastapi_app(SAFE, binding_capture=capture):
+                self._verify(capture, path, revision, root)
+                module = sys.modules["reviewed_auth"]
+                original = module.require_authenticated_tenant
+                module.require_authenticated_tenant = lambda: 0
+                try:
+                    with self.assertRaises(RuntimeBindingRefusal):
+                        self._verify(capture, path, revision, root)
+                finally:
+                    module.require_authenticated_tenant = original
                 self._verify(capture, path, revision, root)
 
     def test_inherited_router_dependencies_and_duplicate_routes_fail_closed(self) -> None:
