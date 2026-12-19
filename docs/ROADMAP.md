@@ -9,7 +9,7 @@ Current product positioning: **`v1.3.0-rc.1` engineering candidate** on branch `
 | Version | Summary | Changelog |
 |---|---|---|
 | v1.3.0-rc.1 (engineering candidate) | Adoption surface PR1–PR9 plus completion-program compilers/contracts/ledger work; live attributable tag pending | [RELEASE_NOTES_v1.3.0-rc.1.md](RELEASE_NOTES_v1.3.0-rc.1.md) |
-| v1.2.1 | Historical published release; GitHub annoted tag verification reports unsigned (2026-12-19), so no signed-immutable-release claim | [RELEASE_NOTES_v1.2.1.md](RELEASE_NOTES_v1.2.1.md) |
+| v1.2.1 | Historical published release; GitHub annotated tag verification reports unsigned (2026-12-19), so no signed-immutable-release claim | [RELEASE_NOTES_v1.2.1.md](RELEASE_NOTES_v1.2.1.md) |
 | v1.2.0 | All five check types validated end-to-end; clearer GitHub Action outputs; example rollout workflows | [RELEASE_NOTES_v1.2.0.md](RELEASE_NOTES_v1.2.0.md) |
 | v1.1.0 | Realistic PR diff benchmark set; required native checker CI for OPA, Z3, CBMC, Cedar; external rollout guide | [RELEASE_NOTES_v1.1.0.md](RELEASE_NOTES_v1.1.0.md) |
 | v1.0.0 | Unified `ovk check`, five check types, ten backends, GitHub Action, benchmark suite | [RELEASE_NOTES_v1.0.0.md](RELEASE_NOTES_v1.0.0.md) |
