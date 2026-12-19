@@ -148,6 +148,14 @@ def verify_runtime_binding(
            "sensitive effect target differs from independently expected implementation")
     _check(globals_.get("require_authenticated_tenant") is expected_auth_provider,
            "imported authentication binding differs from independently expected provider")
+    auth_module = sys.modules.get("reviewed_auth")
+    _check(isinstance(auth_module, types.ModuleType),
+           "reviewed authentication source module is absent or not a module")
+    _check(
+        getattr(auth_module, "require_authenticated_tenant", None)
+        is expected_auth_provider,
+        "authentication module exported callable differs from expected binding",
+    )
     _check("PermissionError" not in globals_,
            "global PermissionError was shadowed")
     runtime_builtins = globals_.get("__builtins__", builtins)
@@ -210,6 +218,7 @@ def verify_runtime_binding(
             "source_fragment_model_safe",
             "handler_code_object_matches_exact_source",
             "direct_handler_globals_match_expected_callables",
+            "imported_authentication_module_export_identity",
             "no_dependency_overrides_at_inspection",
             "route_and_method_identity",
             "direct_single_auth_dependency_identity",
