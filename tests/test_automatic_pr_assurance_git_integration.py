@@ -363,3 +363,35 @@ def test_run_check_builds_assurance_diff_from_exact_git_revisions(
     )
     assert rejected_key.exit_code == 2
     assert "authentication failed" in rejected_key.output
+
+
+    # A true security-scope regression must remain non-established even with
+    # completely valid original checker signatures and a fresh verifier run.
+    _git(repo, "checkout", unsafe_sha)
+    unsafe_packet = tmp_path / "bounded-unsafe-evidence-packet.json"
+    unsafe_export = runner.invoke(
+        app, [
+            "export-assurance-evidence",
+            "--repo", "example/consumer",
+            "--base-sha", head_sha,
+            "--head-sha", unsafe_sha,
+            "--signer-key-file", str(key_file),
+            "--output", str(unsafe_packet),
+        ],
+    )
+    assert unsafe_export.exit_code == 0, unsafe_export.output
+    unsafe_verify = runner.invoke(
+        app, [
+            "verify-assurance-evidence", str(unsafe_packet),
+            "--trusted-key-file", str(key_file),
+            "--expected-repo", "example/consumer",
+            "--expected-base", head_sha,
+            "--expected-head", unsafe_sha,
+        ],
+    )
+    assert unsafe_verify.exit_code == 0, unsafe_verify.output
+    unsafe_result = json.loads(
+        unsafe_verify.output.split("\nOVK", 1)[0].strip()
+    )
+    assert unsafe_result["recomputed_model_guarantee_statuses"]["G-WORKSPACE-AGENT-READ"] != "established"
+    assert unsafe_result["production_reliance_authorized"] is False
