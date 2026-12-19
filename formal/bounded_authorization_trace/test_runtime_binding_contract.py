@@ -194,6 +194,44 @@ class RuntimeBindingTests(unittest.TestCase):
                     route.dependency_overrides_provider = original
                 self._verify(capture, path, revision, root)
 
+    def test_provider_and_sink_in_place_code_object_mutation_is_rejected(self) -> None:
+        """Callable identity alone cannot authenticate its mutable Python code."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path, revision = self._checked_git(root)
+            capture: dict[str, object] = {}
+            with _real_fastapi_app(SAFE, binding_capture=capture):
+                self._verify(capture, path, revision, root)
+
+                provider = capture["expected_auth_provider"]
+                original_code = provider.__code__
+                changed_constants = tuple(
+                    "attacker_tenant" if value == "authenticated_tenant" else value
+                    for value in original_code.co_consts
+                )
+                self.assertNotEqual(changed_constants, original_code.co_consts)
+                provider.__code__ = original_code.replace(co_consts=changed_constants)
+                try:
+                    with self.assertRaises(RuntimeBindingRefusal):
+                        self._verify(capture, path, revision, root)
+                finally:
+                    provider.__code__ = original_code
+
+                sensitive = capture["expected_effect"]
+                effect_code = sensitive.__code__
+                mutated_names = tuple(
+                    "clear" if name == "append" else name
+                    for name in effect_code.co_names
+                )
+                self.assertNotEqual(mutated_names, effect_code.co_names)
+                sensitive.__code__ = effect_code.replace(co_names=mutated_names)
+                try:
+                    with self.assertRaises(RuntimeBindingRefusal):
+                        self._verify(capture, path, revision, root)
+                finally:
+                    sensitive.__code__ = effect_code
+                self._verify(capture, path, revision, root)
+
     def test_imported_authentication_module_export_rebinding_is_rejected(self) -> None:
         """A trusted import at load time does not freeze a mutable module."""
         with tempfile.TemporaryDirectory() as directory:
