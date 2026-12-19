@@ -321,3 +321,156 @@ example :
         .protectedWrite))).mayEmit = true := by decide
 
 end BoundedAuthorizationTrace.Source
+
+
+/-!
+## A syntax-directed Python-core to Source.Stmt simulation
+
+This is a distinct, precisely typed intermediate language for the AST fragment
+recognized by the Python frontend. Unlike Source.Stmt, an inequality branch,
+an explicit raise, a sensitive call and a Boolean conditional retain distinct
+constructors. No compiler-generated safety status is used as a proof premise.
+
+The lowering function is defined specifically for unauthorized contexts:
+if requested and authenticated tenants differ, an if-mismatch statement runs
+its then-body. For authorized contexts this lowering need not preserve behavior.
+The theorem below is universally quantified over this syntax, the context,
+the Boolean flag and operational executions; it does not depend on test cases.
+
+The CPython parser and its runtime implementation remain outside the proof.
+-/
+
+namespace BoundedAuthorizationTrace.PythonCore
+
+/-- Bounded statement syntax retaining the actual guard and raise structure. -/
+inductive Stmt where
+  | noop
+  | raisePermission
+  | protectedCall
+  | seq (first second : Stmt)
+  | ifTenantMismatch (body : Stmt)
+  | ifFeature (whenTrue whenFalse : Stmt)
+  deriving Repr, DecidableEq
+
+/--
+Source-like statement execution under exact integer tenant identities and an
+exact Boolean feature flag. The only possible effect is a protected call.
+A later denied outcome does not erase the existing event prefix.
+-/
+inductive Executes (ctx : Source.Context) (flag : Bool) :
+    Stmt → List Source.Event → Source.Outcome → Prop where
+  | noop : Executes ctx flag .noop [] .returned
+  | raisePermission : Executes ctx flag .raisePermission [] .denied
+  | protectedCall : Executes ctx flag .protectedCall
+      [.protectedWrite] .returned
+  | seqContinue {a b : Stmt} {t₁ t₂ : List Source.Event}
+      {outcome : Source.Outcome} :
+      Executes ctx flag a t₁ .returned →
+      Executes ctx flag b t₂ outcome →
+      Executes ctx flag (.seq a b) (t₁ ++ t₂) outcome
+  | seqDenied {a b : Stmt} {t : List Source.Event} :
+      Executes ctx flag a t .denied →
+      Executes ctx flag (.seq a b) t .denied
+  | mismatchTrue {body : Stmt} {t : List Source.Event}
+      {outcome : Source.Outcome}
+      (mismatch : ctx.requested ≠ ctx.authenticated) :
+      Executes ctx flag body t outcome →
+      Executes ctx flag (.ifTenantMismatch body) t outcome
+  | mismatchFalse {body : Stmt}
+      (equal : ctx.requested = ctx.authenticated) :
+      Executes ctx flag (.ifTenantMismatch body) [] .returned
+  | featureTrue {a b : Stmt} {t : List Source.Event}
+      {outcome : Source.Outcome}
+      (selected : flag = true) :
+      Executes ctx flag a t outcome →
+      Executes ctx flag (.ifFeature a b) t outcome
+  | featureFalse {a b : Stmt} {t : List Source.Event}
+      {outcome : Source.Outcome}
+      (selected : flag = false) :
+      Executes ctx flag b t outcome →
+      Executes ctx flag (.ifFeature a b) t outcome
+
+/--
+Unauthorized-specific conservative lowering to the already verified calculus.
+No premise here claims general Python, FastAPI or CPython semantic equivalence.
+-/
+def lowerUnauthorized : Stmt → Source.Stmt
+  | .noop => .noop
+  | .raisePermission => .checkTenant
+  | .protectedCall => .protectedWrite
+  | .seq a b => .seq (lowerUnauthorized a) (lowerUnauthorized b)
+  | .ifTenantMismatch body => lowerUnauthorized body
+  | .ifFeature a b =>
+      .branch (lowerUnauthorized a) (lowerUnauthorized b)
+
+/--
+Forward trace simulation for *every* unauthorized execution of PythonCore
+into the previously defined Source.Stmt interpreter. In particular, if a
+write occurs before an exception, the event trace is preserved verbatim.
+-/
+theorem executes_refines_source
+    {ctx : Source.Context} {flag : Bool} {stmt : Stmt}
+    {trace : List Source.Event} {outcome : Source.Outcome}
+    (execution : Executes ctx flag stmt trace outcome)
+    (unauthorized : ctx.requested ≠ ctx.authenticated) :
+    Source.Executes ctx (lowerUnauthorized stmt) trace outcome := by
+  induction execution with
+  | noop =>
+      exact .noop
+  | raisePermission =>
+      exact .checkDenied unauthorized
+  | protectedCall =>
+      exact .write
+  | seqContinue first second ihFirst ihSecond =>
+      exact .seqContinue ihFirst ihSecond
+  | seqDenied first ihFirst =>
+      exact .seqDenied ihFirst
+  | mismatchTrue _ _ ih =>
+      exact ih
+  | mismatchFalse equal =>
+      exact False.elim (unauthorized equal)
+  | featureTrue _ _ ih =>
+      exact .branchLeft ih
+  | featureFalse _ _ ih =>
+      exact .branchRight ih
+
+/--
+Safety for the new source-level AST calculus, derived via the proven
+forward simulation and the original abstract negative-result soundness.
+No Python runtime correctness is inferred from this theorem alone.
+-/
+theorem no_unauthorized_write
+    {ctx : Source.Context} {flag : Bool} {stmt : Stmt}
+    {trace : List Source.Event} {outcome : Source.Outcome}
+    (unauthorized : ctx.requested ≠ ctx.authenticated)
+    (safeModel :
+      (analyze (Source.lower (lowerUnauthorized stmt))).mayEmit = false)
+    (execution : Executes ctx flag stmt trace outcome) :
+    Source.Event.protectedWrite ∉ trace := by
+  exact Source.no_unauthorized_source_write unauthorized safeModel
+    (executes_refines_source execution unauthorized)
+
+/-- The literal guard-before-call syntax is safe in the defined semantics. -/
+theorem guarded_write_safe
+    {ctx : Source.Context} {flag : Bool}
+    {trace : List Source.Event} {outcome : Source.Outcome}
+    (unauthorized : ctx.requested ≠ ctx.authenticated)
+    (execution : Executes ctx flag
+      (.seq (.ifTenantMismatch .raisePermission) .protectedCall)
+      trace outcome) :
+    Source.Event.protectedWrite ∉ trace := by
+  exact no_unauthorized_write unauthorized (by decide) execution
+
+/-- Calling the sensitive effect before denial is detected, not erased. -/
+example :
+    (analyze (Source.lower (lowerUnauthorized
+      (.seq .protectedCall (.ifTenantMismatch .raisePermission))))).mayEmit =
+      true := by decide
+
+/-- A branch containing an unchecked sensitive call cannot certify safety. -/
+example :
+    (analyze (Source.lower (lowerUnauthorized
+      (.ifFeature (.seq (.ifTenantMismatch .raisePermission) .protectedCall)
+        .protectedCall)))).mayEmit = true := by decide
+
+end BoundedAuthorizationTrace.PythonCore
