@@ -122,8 +122,28 @@ _SECRET_ENV_DENYLIST = frozenset(
 
 
 def _is_python_ovk_worker(command: Sequence[str]) -> bool:
+    """Recognize only the isolated evaluator invocation, not arbitrary argv substrings."""
     normalized = [str(part) for part in command]
-    return "-m" in normalized and "ovk.workers.deterministic_entry" in normalized
+    return (
+        len(normalized) == 9
+        and Path(normalized[0]).resolve() == Path(sys.executable).resolve()
+        and normalized[1:6] == ["-I", "-B", "-m", "ovk.workers.deterministic_entry", "--evaluator-id"]
+        and normalized[7] == "--payload-file"
+        and normalized[6] in {
+            "authorization-deterministic", "self-protection-deterministic",
+            "infrastructure-deterministic", "ci-secrets-deterministic",
+            "deployment-deterministic", "z3-authorization-native",
+        }
+        and bool(normalized[8])
+    )
+
+
+def _without_loader_overrides(env: dict[str, str]) -> dict[str, str]:
+    """Do not allow inherited or explicit dynamic-loader overrides into workers."""
+    return {
+        key: value for key, value in env.items()
+        if not key.upper().startswith(("LD_", "DYLD_"))
+    }
 
 
 def _memory_preexec(max_memory_mb: int):
@@ -154,8 +174,8 @@ def _memory_preexec(max_memory_mb: int):
 class LocalSubprocessWorker:
     """Local worker with explicit truthful enforcement capabilities.
 
-    Base ``run`` enforces timeout, cwd bounds, a minimal environment and output
-    caps. ``run_with_budget`` additionally applies a Linux address-space limit
+    Base ``run`` enforces timeout, cwd bounds, a minimal environment and returned-output
+    truncation (not a streaming memory bound). ``run_with_budget`` additionally applies a Linux address-space limit
     when available and, for OVK's Python evaluator process, enables audit-hook
     denial of network access and filesystem writes. External native commands are
     rejected when a requested isolation control cannot be enforced rather than
@@ -192,7 +212,7 @@ class LocalSubprocessWorker:
             max_stdout_bytes=max_stdout_bytes,
             max_stderr_bytes=max_stderr_bytes,
             preexec_fn=None,
-            enforced_controls=("timeout", "environment_allowlist", "output_caps"),
+            enforced_controls=("timeout", "environment_allowlist", "output_truncation"),
         )
 
     def run_with_budget(
@@ -207,7 +227,7 @@ class LocalSubprocessWorker:
         max_stderr_bytes: int = 1_000_000,
     ) -> WorkerResult:
         extra = dict(env or {})
-        controls = ["timeout", "environment_allowlist", "output_caps"]
+        controls = ["timeout", "environment_allowlist", "output_truncation"]
         python_worker = _is_python_ovk_worker(command)
         preexec = _memory_preexec(budget.max_memory_mb)
         unenforceable: list[str] = []
@@ -293,6 +313,11 @@ class LocalSubprocessWorker:
             )
 
         child_env = self._build_env(env)
+        if _is_python_ovk_worker(command):
+            child_env = {
+                key: value for key, value in child_env.items()
+                if not key.upper().startswith("PYTHON")
+            }
         try:
             completed = subprocess.run(
                 list(command),
@@ -314,6 +339,15 @@ class LocalSubprocessWorker:
                 isolation_profile=isolation_profile,
                 enforced_controls=enforced_controls,
                 termination_category="timeout",
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return WorkerResult(
+                exit_code=None, timed_out=False, stdout="",
+                stderr=f"worker launch failed: {exc}",
+                cwd=str(cwd_resolved), command=tuple(command),
+                isolation_profile=isolation_profile,
+                enforced_controls=(),
+                termination_category="error",
             )
 
         stdout, stdout_truncated = _truncate(completed.stdout or b"", max_stdout_bytes)
@@ -342,7 +376,7 @@ class LocalSubprocessWorker:
             for existing in list(baseline):
                 if existing.upper() == denied.upper():
                     baseline.pop(existing, None)
-        return baseline
+        return _without_loader_overrides(baseline)
 
 
 @dataclass(frozen=True)

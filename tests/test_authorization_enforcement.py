@@ -93,13 +93,17 @@ def test_policy_changes_selected_backend_execution() -> None:
 
 def test_enforced_authorization_emits_v2_preview_fields() -> None:
     data = json.loads(Path("examples/auth_regression/input_admin_bypass.json").read_text(encoding="utf-8"))
+    policy = _auth_policy(prefer_deterministic=True, max_selected_backends=1)
+    # Pin the execution *obligation*, not only a score preference: z3 availability
+    # and production sandbox support are independently environment-dependent.
+    policy["budget"]["allowed_backends"] = ["authorization-deterministic"]
     evidence_items = execute_obligations(
         [{"lane": "authorization", "input": data, "intent_id": "no-admin-route-bypass"}],
         {},
         repo="example/repo",
         head_sha="abc",
         use_cache=False,
-        policy=_auth_policy(prefer_deterministic=True),
+        policy=policy,
     )
     evidence = evidence_items[0]
     assert evidence.routing_enforced is True
@@ -109,7 +113,30 @@ def test_enforced_authorization_emits_v2_preview_fields() -> None:
     assert evidence.selected_backends
     assert evidence.execution_attempts is not None
     assert evidence.decision.get("routing_enforced") is True
-    assert evidence.decision.get("merge_recommendation") == "block"
+
+    # A true counterexample blocks. If the production execution worker could
+    # not discharge the check (e.g. unavailable isolation), it must never
+    # misrepresent the result as a successful proof or as merge authority.
+    assert len(evidence.backend_claims) == 1, evidence.selected_backends
+    claim = evidence.backend_claims[0]
+    assert claim.backend == "authorization-deterministic", claim.model_dump(mode="json")
+    recommendation = evidence.decision.get("merge_recommendation")
+    details = {
+        "decision": evidence.decision,
+        "claim": claim.model_dump(mode="json"),
+        "selected_backends": evidence.selected_backends,
+        "attempts": evidence.execution_attempts,
+    }
+    if claim.status == VerificationStatus.FAIL:
+        assert recommendation == "block", details
+    else:
+        assert claim.status in {
+            VerificationStatus.UNKNOWN,
+            VerificationStatus.ERROR,
+            VerificationStatus.SKIPPED,
+        }, details
+        assert recommendation == "require_human_review", details
+        assert evidence.decision.get("human_review_required") is True, details
 
 
 def test_authorization_timeout_yields_review() -> None:

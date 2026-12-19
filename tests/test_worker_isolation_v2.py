@@ -49,6 +49,8 @@ def test_python_ovk_worker_runs_with_isolation_controls(tmp_path: Path) -> None:
     result = worker.run(
         [
             sys.executable,
+            "-I",
+            "-B",
             "-m",
             "ovk.workers.deterministic_entry",
             "--evaluator-id",
@@ -101,3 +103,18 @@ def test_authoritative_control_plane_passes_budget_bound_worker() -> None:
         VerificationStatus.ERROR,
     }
     assert "in-process execution is forbidden" not in " ".join(record.results[0].limits)
+
+
+def test_lookalike_worker_command_does_not_receive_audit_profile(tmp_path: Path) -> None:
+    import sys
+
+    worker = BudgetBoundWorker(LocalSubprocessWorker(), _budget())
+    marker = tmp_path / "ran"
+    result = worker.run(
+        [sys.executable, "-c", f"open({str(marker)!r}, 'w').close()",
+         "-m", "ovk.workers.deterministic_entry"],
+        cwd=tmp_path, timeout_seconds=5,
+    )
+    assert result.exit_code is None
+    assert result.termination_category == "isolation_unenforceable"
+    assert not marker.exists()

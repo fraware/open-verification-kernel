@@ -63,16 +63,12 @@ download_and_verify() {
   local url="$1"
   local dest="$2"
   local expected_sha="$3"
-  curl --retry 3 --retry-all-errors -A "ovk-backend-installer/1.3" -fsSL -o "${dest}" "${url}"
-  if [[ -n "${expected_sha}" && "${expected_sha}" != "PLACEHOLDER_RESOLVE_AT_INSTALL" && "${expected_sha}" != "None" ]]; then
-    echo "${expected_sha}  ${dest}" | sha256sum -c -
-  else
-    sha256sum "${dest}"
-    if [[ "${REQUIRED}" == "True" || "${REQUIRED}" == "true" ]]; then
-      echo "fail-closed: required backend ${TOOL_ID} must have a concrete sha256 in ${LOCK}"
-      exit 1
-    fi
+  if [[ ! "${expected_sha}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "fail-closed: backend ${TOOL_ID} artifact lacks a concrete sha256 in ${LOCK}"
+    exit 1
   fi
+  curl --retry 3 --retry-all-errors -A "ovk-backend-installer/1.3" -fsSL -o "${dest}" "${url}"
+  echo "${expected_sha}  ${dest}" | sha256sum -c -
 }
 
 install_verified_crate() {
@@ -158,11 +154,27 @@ install_kani() {
     echo "fail-closed: silent kani skip is disabled"
     exit 1
   fi
-  local crate
+  local crate bundle_dir bundle_url bundle_sha
   crate="$(python_lock_query crate)"
+  bundle_url="$(python_lock_query bundle_url)"
+  bundle_sha="$(python_lock_query bundle_sha256)"
+  bundle_dir="$(mktemp -d)"
+  download_and_verify "${bundle_url}" "${bundle_dir}/kani-release.tar.gz" "${bundle_sha}"
   install_verified_crate "${crate}" "${VERSION}"
-  cargo kani setup --yes
-  verify_binary cargo
+  # Fresh KANI_HOME prevents an existing unverified bundle from being reused.
+  export KANI_HOME="$(mktemp -d)"
+  # The pinned 0.67.0 proxy recognizes this exact local-bundle setup form.
+  # Adding --yes instead triggers an implicit network setup, then an invalid command.
+  cargo kani setup --use-local-bundle "${bundle_dir}/kani-release.tar.gz"
+  verify_binary cargo-kani
+  verify_binary kani
+  kani --version | grep -F "${EXPECTED}" >/dev/null
+  rm -rf -- "${bundle_dir}"
+  if [[ -n "${GITHUB_ENV:-}" ]]; then
+    echo "KANI_HOME=${KANI_HOME}" >> "${GITHUB_ENV}"
+  else
+    printf 'Use verified Kani installation with KANI_HOME=%s\n' "${KANI_HOME}"
+  fi
 }
 
 install_cbmc() {

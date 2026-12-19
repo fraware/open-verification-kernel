@@ -34,7 +34,7 @@ jobs:
           path: ruff-report.txt
           if-no-files-found: error
       - name: Unit and integration pytest
-        run: pytest -x -vv --tb=long --junitxml=pytest-results.xml
+        run: pytest -vv --tb=long --junitxml=pytest-results.xml
       - name: Upload pytest results on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -43,6 +43,110 @@ jobs:
           path: |
             pytest-results.xml
             pytest-output.txt
+
+  production_worker_probe:
+    # Separate from deterministic unit tests. A host that cannot execute the
+    # selected production worker is a qualification failure, not a passed test.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Install package
+        run: |
+          python scripts/sync_package_data.py
+          pip install --no-cache-dir -e '.[dev]'
+      - name: Execute production worker on known unsafe authorization fixture
+        run: |
+          python - <<'PY'
+          import json
+          from dataclasses import asdict
+          from pathlib import Path
+          from ovk.core.execution_budget import BudgetBoundWorker
+          from ovk.core.execution_models import ExecutionBudget
+          from ovk.core.sandbox_worker import production_backend_worker
+          from ovk.core.worker_runner import run_evaluator_in_worker
+
+          data = json.loads(Path("examples/auth_regression/input_admin_bypass.json").read_text())
+          budget = ExecutionBudget(
+              total_wall_time_seconds=30, per_backend_wall_time_seconds=30,
+              max_memory_mb=512, max_parallel_backends=1,
+              allow_network=False, allow_repository_write=False,
+          )
+          worker = production_backend_worker()
+          outcome = run_evaluator_in_worker(
+              BudgetBoundWorker(worker, budget),
+              evaluator_id="authorization-deterministic",
+              payload={"input": data, "mode": "deterministic"},
+              timeout_seconds=30,
+          )
+          print(type(worker).__name__, json.dumps(asdict(outcome), indent=2))
+          assert outcome.envelope_produced and outcome.termination == "completed", outcome
+          assert outcome.raw_result["status"] == "fail", outcome
+          PY
+      - name: Challenge sandbox controls with positive controls
+        run: |
+          python - <<'PY'
+          import json
+          import socket
+          import sys
+          import tempfile
+          from pathlib import Path
+          from ovk.core.execution_models import ExecutionBudget
+          from ovk.core.sandbox_worker import SandboxedBackendWorker
+
+          # Only temporary test resources and a host loopback listener are used.
+          program = """
+          import json, pathlib, resource, socket, sys
+          report = {}
+          try:
+              pathlib.Path("write-probe").write_text("child")
+              report["write"] = True
+          except OSError:
+              report["write"] = False
+          try:
+              with socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=1):
+                  report["network"] = True
+          except OSError:
+              report["network"] = False
+          report["address_space_limit"] = resource.getrlimit(resource.RLIMIT_AS)[0]
+          print(json.dumps(report))
+          """
+          import textwrap
+          program = textwrap.dedent(program)
+          with tempfile.TemporaryDirectory(dir=Path.cwd()) as directory:
+              cwd = Path(directory)
+              with socket.socket() as server:
+                  server.bind(("127.0.0.1", 0))
+                  server.listen(4)
+                  port = server.getsockname()[1]
+                  with socket.create_connection(("127.0.0.1", port), timeout=1):
+                      pass
+                  worker = SandboxedBackendWorker()
+                  for permitted in (False, True):
+                      budget = ExecutionBudget(
+                          total_wall_time_seconds=10, per_backend_wall_time_seconds=10,
+                          max_memory_mb=512, max_parallel_backends=1,
+                          allow_network=permitted, allow_repository_write=permitted,
+                      )
+                      result = worker.run_with_budget(
+                          [sys.executable, "-I", "-B", "-c", program, str(port)],
+                          budget=budget, cwd=cwd, timeout_seconds=10,
+                      )
+                      assert result.exit_code == 0, result
+                      report = json.loads(result.stdout)
+                      print("permitted", permitted, report)
+                      assert report["write"] is permitted, report
+                      assert report["network"] is permitted, report
+                      assert report["address_space_limit"] == 512 * 1024 * 1024, report
+                      assert (cwd / "write-probe").exists() is permitted
+          PY
 
   gates:
     needs: unit
@@ -188,27 +292,53 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      checks: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # GitHub's pull_request github.sha is the synthetic merge preview.
+          ref: ${{ github.sha }}
+          fetch-depth: 2
           persist-credentials: false
-      - name: Strict emit-check on known-bad diff
+      - name: Strict Action must reject caller-selected unbound input
         id: ovk
         continue-on-error: true
         uses: ./
         with:
           mode: strict
           use-check: "true"
-          emit-check: "true"
+          emit-check: "false"
           changed-files: examples/ci_secrets/workflow_secrets_on_pr.diff
           post-comment: "false"
-      - name: Assert strict block and observable check
+      - name: Assert unsafe input refused before verification
         run: |
           test "${{ steps.ovk.outcome }}" = "failure"
-          test "${{ steps.ovk.outputs.recommendation }}" = "block"
-          test "${{ steps.ovk.outputs.exit_code }}" = "1"
+          test ! -f ovk-source-binding.json
+          test ! -f ovk-evidence.json
+          test "${{ steps.ovk.outputs.local_result_available }}" = "false"
+          test "${{ steps.ovk.outputs.recommendation }}" = "require_human_review"
+          test "${{ steps.ovk.outputs.exit_code }}" = "2"
+          test "${{ steps.ovk.outputs.check_emitted }}" = "false"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Verify the known unsafe fixture independently through the CLI
+        run: |
+          python scripts/sync_package_data.py
+          pip install -e '.[dev]'
+          python - <<'PY'
+          import json
+          import subprocess
+          import tempfile
+          from pathlib import Path
+          with tempfile.TemporaryDirectory() as output:
+              result = subprocess.run(["ovk", "check", "--diff",
+                  "examples/ci_secrets/workflow_secrets_on_pr.diff", "--strict",
+                  "--no-cache", "--output-dir", output], check=False)
+              assert result.returncode == 1, result.returncode
+              bundle = json.loads((Path(output) / "ovk-evidence.json").read_text())
+              assert bundle["decision"]["merge_recommendation"] == "block"
+              subprocess.run(["ovk", "evidence-quality", str(Path(output) / "ovk-evidence.json")], check=True)
+          PY
 
   action_default_diff_dogfood:
     runs-on: ubuntu-latest
@@ -217,10 +347,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Match the actual GitHub event checkout subject, not PR-head.
+          ref: ${{ github.sha }}
           fetch-depth: 2
           persist-credentials: false
       - name: Exercise automatic diff collection
+        id: ovk
         uses: ./
         with:
           mode: advisory
@@ -231,6 +363,28 @@ jobs:
         run: |
           test -f ovk-evidence.json
           test -f ovk-evidence-quality.json
+          test -f ovk-source-binding.json
+          test "${{ steps.ovk.outputs.local_result_available }}" = "true"
+          test "${{ steps.ovk.outputs.recommendation }}" = "require_human_review"
+          test "${{ steps.ovk.outputs.exit_code }}" = "2"
+          test "${{ steps.ovk.outputs.check_emitted }}" = "false"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          r = json.loads(Path("ovk-source-binding.json").read_text())
+          assert r["evaluated_checkout_commit_sha"] == os.environ["GITHUB_SHA"]
+          assert r["evidence_subject_sha"] == os.environ["GITHUB_SHA"]
+          if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
+              assert r["input_comparison"] == "event_base_to_verified_merge_preview"
+              assert r["input_structurally_bound_to_checkout"] is True
+              evidence = json.loads(Path("ovk-evidence.json").read_text())
+              assert evidence["subject"]["head_sha"] == r["evidence_subject_sha"]
+              assert evidence["subject"]["base_sha"] == r["event_base_sha"]
+              assert Path("ovk-advisory-pr-summary.md").is_file()
+          assert r["bound_into_signed_evidence_envelope"] is False
+          assert r["production_reliance_authorized"] is False
+          PY
           ovk evidence-quality ovk-evidence.json
 
   package:

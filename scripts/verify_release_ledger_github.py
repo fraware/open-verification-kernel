@@ -12,6 +12,7 @@ release, signs artifacts, or publishes to PyPI.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import subprocess
@@ -24,9 +25,15 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from ovk.core.release_ledger import verify_release_ledger  # noqa: E402
+from ovk.core.release_ledger import REQUIRED_CONSUMER_REPOSITORIES, verify_release_ledger  # noqa: E402
 from scripts.digest_holdout_predictions import assert_predictions_label_free  # noqa: E402
 from scripts.run_formalpr_holdout import validate_aggregate_schema  # noqa: E402
+from scripts.verify_consumer_workflow_pins import (  # noqa: E402
+    MAX_WORKFLOW_BYTES,
+    SHA,
+    WORKFLOW,
+    validate_workflow_pins,
+)
 
 RELEASE_WORKFLOW_EVENT = "workflow_dispatch"
 
@@ -213,6 +220,75 @@ def _inspect_holdout_aggregate(root: Path) -> dict[str, Any]:
     }
 
 
+def _read_consumer_workflows_at_commit(repository: str, commit_sha: str) -> dict[str, bytes]:
+    """Independently read committed workflow bytes through GitHub's Git API.
+
+    Restrict reads to the two maintained consumer repositories and exact
+    object IDs. Never fetch or execute their scripts or trust their worktrees.
+    """
+    if repository not in REQUIRED_CONSUMER_REPOSITORIES or SHA.fullmatch(commit_sha) is None:
+        raise RuntimeError("invalid consumer repository or source commit")
+    commit = _gh_json(f"repos/{repository}/git/commits/{commit_sha}")
+    if commit.get("sha") != commit_sha or not isinstance(commit.get("tree"), dict):
+        raise RuntimeError("consumer commit identity mismatch")
+
+    def read_tree(oid: Any) -> dict[str, dict[str, Any]]:
+        if not isinstance(oid, str) or SHA.fullmatch(oid) is None:
+            raise RuntimeError("invalid consumer Git tree identity")
+        result = _gh_json(f"repos/{repository}/git/trees/{oid}")
+        entries = result.get("tree")
+        if result.get("sha") != oid or result.get("truncated") is not False or not isinstance(entries, list):
+            raise RuntimeError("incomplete or inconsistent consumer Git tree")
+        by_name: dict[str, dict[str, Any]] = {}
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise RuntimeError("malformed consumer tree entry")
+            name = entry.get("path")
+            if not isinstance(name, str) or not name or "/" in name or name in by_name:
+                raise RuntimeError("ambiguous consumer tree entry")
+            by_name[name] = entry
+        return by_name
+
+    def child_tree(entries: dict[str, dict[str, Any]], name: str) -> dict[str, dict[str, Any]]:
+        entry = entries.get(name)
+        if entry is None or entry.get("type") != "tree" or entry.get("mode") != "040000":
+            raise RuntimeError(f"consumer {name} is not a committed directory")
+        return read_tree(entry.get("sha"))
+
+    root = read_tree(commit["tree"].get("sha"))
+    directory = child_tree(child_tree(root, ".github"), "workflows")
+    workflows: dict[str, bytes] = {}
+    for name, entry in sorted(directory.items()):
+        path = f".github/workflows/{name}"
+        if WORKFLOW.fullmatch(path) is None:
+            continue
+        oid = entry.get("sha")
+        if (
+            entry.get("type") != "blob" or entry.get("mode") not in {"100644", "100755"}
+            or not isinstance(oid, str) or SHA.fullmatch(oid) is None
+            or type(entry.get("size")) is not int or not 0 <= entry["size"] <= MAX_WORKFLOW_BYTES
+        ):
+            raise RuntimeError(f"unsupported consumer workflow tree entry: {path}")
+        blob = _gh_json(f"repos/{repository}/git/blobs/{oid}")
+        content = blob.get("content")
+        if (
+            blob.get("sha") != oid or blob.get("encoding") != "base64"
+            or blob.get("size") != entry["size"] or not isinstance(content, str)
+        ):
+            raise RuntimeError(f"inconsistent consumer workflow blob metadata: {path}")
+        try:
+            raw = base64.b64decode("".join(content.split()), validate=True)
+        except ValueError as exc:
+            raise RuntimeError(f"invalid consumer workflow blob encoding: {path}") from exc
+        # Git uses SHA-1 object identifiers in this 40-hex repository contract.
+        # This checks object consistency, not independent signer authentication.
+        header = f"blob {len(raw)}".encode("ascii") + bytes([0])
+        if len(raw) != entry["size"] or hashlib.sha1(header + raw, usedforsecurity=False).hexdigest() != oid:
+            raise RuntimeError(f"consumer workflow blob content mismatch: {path}")
+        workflows[path] = raw
+    return workflows
+
+
 def _inspect_consumer_pin_artifacts(
     artifact_roots: Mapping[str, Path],
 ) -> dict[str, Any]:
@@ -231,6 +307,20 @@ def _inspect_consumer_pin_artifacts(
             raise RuntimeError(f"{artifact_name}: consumer_repository missing")
         if repository in evidence_file_sha256:
             raise RuntimeError(f"duplicate consumer evidence repository: {repository}")
+        candidate = payload.get("ovk_candidate_sha")
+        commit_sha = payload.get("consumer_source_sha")
+        if not isinstance(candidate, str) or not isinstance(commit_sha, str):
+            raise RuntimeError("consumer evidence is missing exact SHA identities")
+        workflows = _read_consumer_workflows_at_commit(repository, commit_sha)
+        try:
+            observed = validate_workflow_pins(workflows, candidate)
+        except ValueError as exc:
+            raise RuntimeError(f"live consumer pin validation failed: {repository}: {exc}") from exc
+        claimed = payload.get("workflow_digests")
+        if not isinstance(claimed, list) or not all(isinstance(item, dict) for item in claimed):
+            raise RuntimeError(f"invalid claimed workflow digests: {repository}")
+        if sorted(claimed, key=lambda item: str(item.get("path"))) != observed:
+            raise RuntimeError(f"consumer committed workflow digests disagree with artifact: {repository}")
         consumers.append(payload)
         evidence_file_sha256[repository] = _sha256(path)
     return {

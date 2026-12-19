@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ovk.core.adapter_runtime import execute_obligations
 from ovk.core.check_metadata import load_required_check_metadata, normalize_required_check_metadata
+from ovk.core.execution_budget import LocalSubprocessWorker
 from ovk.core.lane_compiler import compile_lane_inputs_from_plan
 from ovk.core.metadata_provenance import (
     ProtectedMetadataArtifact,
@@ -58,6 +59,8 @@ def _data_from_artifact(artifact: ProtectedMetadataArtifact) -> dict:
 
 
 def test_valid_subject_bound_artifact_can_allow(monkeypatch) -> None:
+    # Bounded deterministic semantics, independent of host sandbox availability.
+    monkeypatch.setattr("ovk.core.adapter_runtime.production_backend_worker", LocalSubprocessWorker)
     monkeypatch.setenv("OVK_METADATA_VERIFY_KEY", KEY)
     fixture = json.loads(Path("examples/no_agent_self_approval/input_gate_preserved.json").read_text(encoding="utf-8"))
     artifact = _signed_artifact(payload={"before": fixture["before"], "after": fixture["after"]})
@@ -179,7 +182,9 @@ def test_collector_unavailable_never_clean_allow() -> None:
     assert evidence.decision.get("merge_recommendation") != "allow"
 
 
-def test_dangerous_findings_still_block_when_trust_is_missing() -> None:
+def test_dangerous_findings_still_block_when_trust_is_missing(monkeypatch) -> None:
+    # Bounded deterministic semantics, independent of host sandbox availability.
+    monkeypatch.setattr("ovk.core.adapter_runtime.production_backend_worker", LocalSubprocessWorker)
     data = json.loads(Path("examples/no_agent_self_approval/input_gate_removed.json").read_text(encoding="utf-8"))
     evidence = execute_obligations(
         [{"lane": "self_protection", "input": data, "intent_id": "agent-cannot-disable-own-ci-gate"}],
