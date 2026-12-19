@@ -927,7 +927,7 @@ def export_assurance_evidence_cmd(
     head_sha: str = typer.Option(..., help="Exact checked-out 40-hex target commit."),
     signer_key_file: Path = typer.Option(..., help="Private HMAC key file outside this Git checkout."),
     output: Path = typer.Option(
-        Path("ovk-protected-effect-evidence.json"), help="Opt-in private evidence packet output.",
+        ..., help="Private evidence output outside this checked-out Git repository.",
     ),
 ) -> None:
     """Export fresh-only source IR and HMAC-sealed effect records, for scoped review."""
@@ -939,6 +939,8 @@ def export_assurance_evidence_cmd(
     try:
         if output.is_symlink() or (output.exists() and not output.is_file()):
             raise EvidencePacketError("refusing unsafe evidence packet output")
+        if output.resolve().is_relative_to(Path.cwd().resolve()):
+            raise EvidencePacketError("private effect evidence must be exported outside source repository")
         output.unlink(missing_ok=True)
         key = _review_hmac_key_file(signer_key_file)
         packet = create_bounded_evidence_packet(
