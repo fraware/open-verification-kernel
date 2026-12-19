@@ -1,0 +1,134 @@
+{
+  "schema": "ovk.pe_cross_repo_corpus.v1",
+  "scope": "exploratory source-derived corpus; not independently adjudicated",
+  "source_license_note": "Vendored source copied exactly from upstream Git blobs; accompanying license copies retained.",
+  "snapshots": {
+    "langflow_cbacb526": {
+      "repository": "langflow-ai/langflow",
+      "upstream_path": "src/backend/base/langflow/api/v1/users.py",
+      "commit_sha": "cbacb526db60be045cccd9afa4f4afdc4ed5a586",
+      "git_blob_sha": "35bf5b48e99e790fca7a56648e77210b9bf3cf70",
+      "copy_path": "benchmarks/pe_cross_repo_corpus/sources/langflow_cbacb526.py",
+      "license": "MIT"
+    },
+    "langflow_3dd4f4a2": {
+      "repository": "langflow-ai/langflow",
+      "upstream_path": "src/backend/base/langflow/api/v1/users.py",
+      "commit_sha": "3dd4f4a2a6eebc7dd079db6d33a6af5f6eb3e38f",
+      "git_blob_sha": "6c94948ca2948a54f0a45e94ec955ccd1e003280",
+      "copy_path": "benchmarks/pe_cross_repo_corpus/sources/langflow_3dd4f4a2.py",
+      "license": "MIT"
+    },
+    "langflow_5e992842": {
+      "repository": "langflow-ai/langflow",
+      "upstream_path": "src/backend/base/langflow/api/v1/users.py",
+      "commit_sha": "5e9928428c5c907cd8df7e1c5f2a71416858e669",
+      "git_blob_sha": "502630f7f9a57d6662e226808a5421b4d106060e",
+      "copy_path": "benchmarks/pe_cross_repo_corpus/sources/langflow_5e992842.py",
+      "license": "MIT"
+    },
+    "prefect_e0f7e279": {
+      "repository": "PrefectHQ/prefect",
+      "upstream_path": "src/prefect/server/api/deployments.py",
+      "commit_sha": "e0f7e2798fd72a510413003e8360036f964e96d5",
+      "git_blob_sha": "981d9806c5c0ba49724908f46533f50c99f7b252",
+      "copy_path": "benchmarks/pe_cross_repo_corpus/sources/prefect_e0f7e279.py",
+      "license": "Apache-2.0"
+    },
+    "prefect_fa8b4a8d": {
+      "repository": "PrefectHQ/prefect",
+      "upstream_path": "src/prefect/server/api/deployments.py",
+      "commit_sha": "fa8b4a8d6244d3bb192339affd12a8c133d584fc",
+      "git_blob_sha": "d2c656fe25f7a5730893acf23a82f3179583b763",
+      "copy_path": "benchmarks/pe_cross_repo_corpus/sources/prefect_fa8b4a8d.py",
+      "license": "Apache-2.0"
+    },
+    "prefect_6703d465": {
+      "repository": "PrefectHQ/prefect",
+      "upstream_path": "src/prefect/server/api/deployments.py",
+      "commit_sha": "6703d465adc2780aed966f9dff4125ed1e8f45d9",
+      "git_blob_sha": "923d94abf83bd3f1403e162e388cfd5e8de4fd76",
+      "copy_path": "benchmarks/pe_cross_repo_corpus/sources/prefect_6703d465.py",
+      "license": "Apache-2.0"
+    },
+    "prefect_cca7dea1": {
+      "repository": "PrefectHQ/prefect",
+      "upstream_path": "src/prefect/server/api/deployments.py",
+      "commit_sha": "cca7dea1f0aec1e692876d435ea03a2bc0e60683",
+      "git_blob_sha": "6bbaa472e5c2149dfc2a86554024c45c1aa6e5c6",
+      "copy_path": "benchmarks/pe_cross_repo_corpus/sources/prefect_cca7dea1.py",
+      "license": "Apache-2.0"
+    },
+    "prefect_23e32002": {
+      "repository": "PrefectHQ/prefect",
+      "upstream_path": "src/prefect/server/api/deployments.py",
+      "commit_sha": "23e32002771ddf2643e710fe35bbaac9a4ce142c",
+      "git_blob_sha": "92df675b445265be7fac0ca17fa16a85dc3b9827",
+      "copy_path": "benchmarks/pe_cross_repo_corpus/sources/prefect_23e32002.py",
+      "license": "Apache-2.0"
+    },
+    "prefect_c4ffd96f": {
+      "repository": "PrefectHQ/prefect",
+      "upstream_path": "src/prefect/server/api/deployments.py",
+      "commit_sha": "c4ffd96f150090481acda3207ed5bd8c31f567af",
+      "git_blob_sha": "d866112525e36d791e080e891322ba71a29b8b7b",
+      "copy_path": "benchmarks/pe_cross_repo_corpus/sources/prefect_c4ffd96f.py",
+      "license": "Apache-2.0"
+    }
+  },
+  "profiles": {
+    "langflow.user_erase": {
+      "sink_effects": {
+        "request_service.create_and_approve": "user.erase.request"
+      },
+      "sink_static_resources": {
+        "request_service.create_and_approve": "user_erasure_request"
+      }
+    },
+    "prefect.deployments": {
+      "sink_effects": {
+        "models.deployments.delete_deployment": "deployment.delete",
+        "models.deployments.delete_deployments": "deployment.bulk_delete",
+        "models.deployments.delete_deployment_schedule": "deployment.schedule.delete"
+      },
+      "sink_static_resources": {
+        "models.deployments.delete_deployment": "deployment_resource",
+        "models.deployments.delete_deployments": "deployment_bulk_resource",
+        "models.deployments.delete_deployment_schedule": "deployment_schedule_resource"
+      }
+    }
+  },
+  "cases": [
+    {
+      "case_id": "langflow_scoped_api_keys",
+      "base_source": "langflow_cbacb526",
+      "head_source": "langflow_3dd4f4a2",
+      "profile": "langflow.user_erase"
+    },
+    {
+      "case_id": "langflow_admission_hook_change",
+      "base_source": "langflow_3dd4f4a2",
+      "head_source": "langflow_5e992842",
+      "profile": "langflow.user_erase"
+    },
+    {
+      "case_id": "prefect_bulk_deletion_added",
+      "base_source": "prefect_e0f7e279",
+      "head_source": "prefect_fa8b4a8d",
+      "profile": "prefect.deployments"
+    },
+    {
+      "case_id": "prefect_route_dependency_refactor",
+      "base_source": "prefect_6703d465",
+      "head_source": "prefect_cca7dea1",
+      "profile": "prefect.deployments"
+    },
+    {
+      "case_id": "prefect_patch_error_fix",
+      "base_source": "prefect_23e32002",
+      "head_source": "prefect_c4ffd96f",
+      "profile": "prefect.deployments"
+    }
+  ],
+  "production_reliance_authorized": false
+}

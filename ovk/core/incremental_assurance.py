@@ -45,6 +45,55 @@ def _index(items: list, identity_field: str) -> dict[str, object]:
     }
 
 
+
+_SOURCE_ORIGIN_FIELDS = frozenset({
+    "path", "extractor_id", "extractor_version", "source_range", "material_digest",
+})
+_SOURCE_RANGE_FIELDS = frozenset({
+    "path", "start_line", "end_line", "start_column", "end_column",
+})
+_SOURCE_POSITION_FIELDS = (
+    "start_line", "end_line", "start_column", "end_column",
+)
+
+
+def _location_insensitive_support(value: object) -> object:
+    """Erase only coordinates carried by known, typed source-provenance fields.
+
+    Every semantic relation, identity, coverage claim, CFG digest, evidence
+    digest, material digest and file path stays intact. A future origin schema
+    or source-range shape is *not* normalized until independently reviewed:
+    this version recognizes only the exact SemanticOrigin/SourceRange shapes.
+    The original Assurance IR and signed evidence retain full provenance.
+    """
+
+    if isinstance(value, list):
+        return [_location_insensitive_support(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+
+    projected = {}
+    for key, member in value.items():
+        if (
+            key in {"origin", "read_origin"}
+            and isinstance(member, dict)
+            and member.keys() == _SOURCE_ORIGIN_FIELDS
+            and isinstance(member.get("source_range"), dict)
+            and member["source_range"].keys() == _SOURCE_RANGE_FIELDS
+        ):
+            span = member["source_range"]
+            projected[key] = {
+                **member,
+                "source_range": {
+                    **span,
+                    **{field: None for field in _SOURCE_POSITION_FIELDS},
+                },
+            }
+        else:
+            projected[key] = _location_insensitive_support(member)
+    return projected
+
+
 def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -> dict:
     """Return the canonical semantic slice supporting one protected effect.
 
@@ -181,12 +230,12 @@ def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -
         contract_dependency_names - set(contracts_by_name)
     )
 
-    # Domain separate v3 even for an empty extension: prior revisions omitted
-    # checker inputs and must never be treated as v2 reuse witnesses.
+    # Domain separate v4 from all historical source-coordinate-sensitive
+    # digests. Prior evidence is never grandfathered into this projection.
     # Preserve list order for additional records; duplicate IDs and order
     # changes are conservatively invalidating rather than silently normalized.
     payload = {
-        "semantic_slice_schema": "ovk.protected_effect_semantic_slice.v3",
+        "semantic_slice_schema": "ovk.protected_effect_semantic_slice.v4",
         "guard_dominance_evidence": [
             item.model_dump(mode="json") for item in ir.guard_dominance_evidence
             if item.protected_effect_id == protected_effect_id
@@ -263,7 +312,7 @@ def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -
             if item in conditions_by_id
         ],
     }
-    return payload
+    return _location_insensitive_support(payload)  # type: ignore[return-value]
 
 
 def protected_effect_semantic_digest(ir: AssuranceIR, protected_effect_id: str) -> str:

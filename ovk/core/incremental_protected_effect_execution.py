@@ -97,8 +97,9 @@ def _validate_fresh_results(
             f"missing={missing}; unexpected={unexpected}"
         )
 
+    head_digest = head.assurance_ir_digest
     for effect_id, result in by_id.items():
-        if result.assurance_ir_digest != head.assurance_ir_digest:
+        if result.assurance_ir_digest != head_digest:
             raise ValueError(
                 "fresh Protected Effect evaluation is bound to a different Assurance IR: "
                 + effect_id
