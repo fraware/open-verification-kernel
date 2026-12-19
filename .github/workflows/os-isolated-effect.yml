@@ -1,0 +1,87 @@
+name: OS-Isolated Reference Effect Boundary
+
+on:
+  pull_request:
+    paths:
+      - "formal/bounded_authorization_trace/isolated_effect_worker.py"
+      - "formal/bounded_authorization_trace/test_isolated_effect_client.py"
+      - "formal/bounded_authorization_trace/OS_EFFECT_ISOLATION.md"
+      - ".github/workflows/os-isolated-effect.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: os-reference-effect-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unprivileged-dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact tested repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Pin CPython 3.11
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - name: Install pinned cryptographic runtime and scoped lint
+        run: |
+          set -euo pipefail
+          python -m pip install "cryptography==51.0.1" "ruff==0.14.10"
+          python -m pip freeze --all
+          ruff check --select E4,E7,E9,F \
+            formal/bounded_authorization_trace/isolated_effect_worker.py \
+            formal/bounded_authorization_trace/test_isolated_effect_client.py
+      - name: Run separate-UID signing and protected SQLite dispatch
+        working-directory: formal/bounded_authorization_trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          py="$(command -v python)"
+          test "$(id -u)" -ne 0
+          id nobody
+          sudo -n true
+          root="$(mktemp -d /tmp/ovk-isolated-effect.XXXXXXXX)"
+          chmod 0755 "$root"
+          mkdir -m 0755 "$root/code"
+          cp transactional_effect_reference.py isolated_effect_worker.py "$root/code/"
+          sudo -n install -d -o nobody -g nogroup -m 0700 "$root/private"
+          sudo -n install -d -o nobody -g nogroup -m 0755 "$root/socket"
+          worker_pid=""
+          cleanup() {
+            if [ -n "$worker_pid" ]; then
+              sudo -n kill "$worker_pid" 2>/dev/null || true
+            fi
+            sudo -n rm -rf "$root"
+          }
+          trap cleanup EXIT
+          python test_isolated_effect_client.py prepare --out "$root"
+          pub="$(cat "$root/public-key.hex")"
+          sudo -n -u nobody "$py" -u "$root/code/isolated_effect_worker.py" \
+            --db "$root/private/protected.sqlite3" \
+            --socket "$root/socket/service.sock" \
+            --public-key-hex "$pub" --key-id isolated-test-key \
+            --client-uid "$(id -u)" --max-requests 4 &
+          worker_pid=$!
+          python test_isolated_effect_client.py exercise \
+            --out "$root" --socket "$root/socket/service.sock" \
+            --db "$root/private/protected.sqlite3"
+          wait "$worker_pid"
+          worker_pid=""
+          test ! -e "$root/socket/service.sock"
+          sudo -n -u nobody "$py" - "$root/private/protected.sqlite3" <<'PY'
+          import sqlite3, sys
+          conn=sqlite3.connect(sys.argv[1])
+          rows=conn.execute(
+              "SELECT tenant, resource, jti FROM effects ORDER BY event_id"
+          ).fetchall()
+          conn.close()
+          assert len(rows)==1 and rows[0][0]==4, rows
+          assert rows[0][1]=="account-record", rows
+          print("Privileged DB readback confirms one persisted guarded effect")
+          PY
