@@ -671,6 +671,7 @@ def bind_route_file_summary(
             ),
         )
 
+        sink_ordinal = 0
         for call in handler.calls:
             sink = profile.sink_effect_names(
                 call.full_name,
@@ -678,6 +679,8 @@ def bind_route_file_summary(
             )
             if sink is None:
                 continue
+            current_sink_ordinal = sink_ordinal
+            sink_ordinal += 1
             sink_key, effect_name = sink
             sink_unsupported_start = len(unsupported)
             static_resource = profile.static_resource_for_sink(sink_key)
@@ -868,9 +871,17 @@ def bind_route_file_summary(
                     ),
                 )
             )
+            # Protected effects are occurrence identities, not resource/effect
+            # identities.  Route identity plus a source-order sink ordinal keeps
+            # IDs stable across line-only edits while preventing distinct routes
+            # over the same static resource from overwriting one another.
             protected_id = _semantic_id(
                 "protected",
-                f"{acted_id}:{effect_name}",
+                (
+                    f"{file_summary.path}:{handler.method}:"
+                    f"{handler.route_path}:{handler.handler_name}:"
+                    f"{current_sink_ordinal}:{acted_id}:{effect_name}"
+                ),
             )
             effects.setdefault(
                 effect_id,
@@ -1603,7 +1614,7 @@ def assemble_fastapi_assurance_ir(
         ),
         extractor=AssuranceExtractorIdentity(
             extractor_id="assurance.fastapi.dependency_effects.ast_v1",
-            extractor_version="0.90.0",
+            extractor_version="0.91.0",
             source_profile_id="assurance.fastapi.dependency_effects.ast_v1",
         ),
         coverage=AssuranceCoverage(
