@@ -134,6 +134,11 @@ class ActualFastAPIDependencyTests(unittest.TestCase):
             invalid = client.post("/protected/not-an-integer", params={"feature_flag": "false"})
             self.assertEqual(invalid.status_code, 422)
             self.assertEqual(writes, before)
+            # Nat is the actual Lean domain; the accepted source must enforce
+            # this boundary at the HTTP validation stage, not only annotate it.
+            negative = client.post("/protected/-1", params={"feature_flag": "false"})
+            self.assertEqual(negative.status_code, 422)
+            self.assertEqual(writes, before)
 
     def test_effect_before_denial_is_detected_by_model_and_real_server(self) -> None:
         stmt, _ = parse_source(UNSAFE)
