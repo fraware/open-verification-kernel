@@ -393,3 +393,36 @@ def test_run_check_builds_assurance_diff_from_exact_git_revisions(
     unsafe_result, _ = json.JSONDecoder().raw_decode(unsafe_verify.output.lstrip())
     assert unsafe_result["recomputed_model_guarantee_statuses"]["G-WORKSPACE-AGENT-READ"] != "established"
     assert unsafe_result["production_reliance_authorized"] is False
+
+    assert unsafe_result["independent_declared_sink_syntax_census"]["base"]["status"] == "matched"
+    assert unsafe_result["independent_declared_sink_syntax_census"]["head"]["status"] == "matched"
+    assert unsafe_result["all_runtime_effects_discovered_independently"] is False
+
+    # A new direct invocation of a declared sensitive operation in a Python
+    # file outside the source profile must be observed by the second scanner,
+    # even if a stale IR has no representation for it.
+    from ovk.core.assurance_ir import AssuranceIR
+    from ovk.core.git_source_effect_census import compare_git_effect_census
+
+    new_file = repo / "forgotten.py"
+    new_file.write_text(
+        'from fastapi import FastAPI\napp = FastAPI()\n'
+        '@app.get("/new-sensitive-endpoint")\n'
+        'def missing_route():\n'
+        '    return svc.get("unrepresented")\n',
+        encoding="utf-8",
+    )
+    _git(repo, "add", "forgotten.py")
+    _git(repo, "commit", "-m", "additional configured sensitive call not in old source IR")
+    altered_sha = _git(repo, "rev-parse", "HEAD")
+    previous_head_ir = AssuranceIR.model_validate(packet["capture"]["head_ir"])
+    omitted = compare_git_effect_census(
+        root=repo,
+        source_sha=altered_sha,
+        base_sha=base_sha,
+        ir=previous_head_ir,
+        expected_profile_digest=packet["capture"]["protected_effect_profile_digest"],
+    )
+    assert omitted.status == "mismatch", omitted.to_dict()
+    assert any("configured_source_sink_omitted_from_ir" == r for r in omitted.reasons)
+    assert any("forgotten.py" in call for call in omitted.unmatched_source_calls)
