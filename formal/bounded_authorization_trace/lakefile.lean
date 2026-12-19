@@ -3,4 +3,4 @@ open Lake DSL
 
 package boundedAuthorizationTrace
 
-lean_lib BoundedAuthorizationTrace where
+lean_lib BoundedAuthorizationTrace
