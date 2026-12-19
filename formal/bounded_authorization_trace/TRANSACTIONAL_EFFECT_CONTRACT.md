@@ -28,6 +28,11 @@ authorization boundary:
 - A SQLite BEGIN IMMEDIATE transaction verifies the signature, active key,
   time bounds, revocation, unconsumed token ID and requested tenant, then
   inserts an **actual persistent effect row in the same transaction**.
+- Administrative key provisioning, key deactivation and token revocation
+  are exposed on a separate RegistryAdministrator interface, not on the
+  request-facing ReferenceStore. Both reference classes still run under
+  the test process's OS identity and share database privileges; the API
+  separation is not an OS-enforced security boundary.
 - A second request with the same capability fails because the token ID is
   consumed. Admin key deactivation and token revocation serialize with
   protected writes through SQLite's writer lock.
@@ -60,6 +65,8 @@ A revocation *serialized before* an effect commit prevents that effect.
 A revocation *after* the commit does not undo the committed effect. No
 claim is made that a prior advisory authorization remains valid. The SQL
 transaction creates an explicit linearization order **inside this database**.
+Initial schema bootstrap is executed in one explicit SQLite script
+transaction so a partial table setup is not treated as an initialized service.
 
 ## Reference FastAPI integration
 
