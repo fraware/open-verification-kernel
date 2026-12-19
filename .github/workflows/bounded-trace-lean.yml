@@ -52,20 +52,25 @@ jobs:
           set -euo pipefail
           output="$(mktemp -d)"
           trap 'rm -rf "$output"' EXIT
+          reviewed_head="$(git rev-parse HEAD)"
+          reviewed_root="$(git rev-parse --show-toplevel)"
           python3 source_subset.py \
             --source fixtures/safe_handler.py \
             --lean-output "$output/SafeCertificate.lean" \
             --json-output "$output/safe.json" \
+            --git-head "$reviewed_head" --repo-root "$reviewed_root" \
             --expect safe
           python3 source_subset.py \
             --source fixtures/unsafe_handler.py \
             --lean-output "$output/UnsafeCertificate.lean" \
             --json-output "$output/unsafe.json" \
+            --git-head "$reviewed_head" --repo-root "$reviewed_root" \
             --expect potential_effect
           python3 source_subset.py \
             --source fixtures/unsafe_branch.py \
             --lean-output "$output/BranchCertificate.lean" \
             --json-output "$output/branch.json" \
+            --git-head "$reviewed_head" --repo-root "$reviewed_root" \
             --expect potential_effect
           lake env lean "$output/SafeCertificate.lean"
           lake env lean "$output/UnsafeCertificate.lean"
@@ -74,6 +79,7 @@ jobs:
             --source fixtures/unsafe_handler.py \
             --lean-output "$output/FalseSafe.lean" \
             --json-output "$output/false-safe.json" \
+            --git-head "$reviewed_head" --repo-root "$reviewed_root" \
             --expect safe; then
             echo "Unsafe Python source incorrectly received a safe proof obligation"
             exit 1
