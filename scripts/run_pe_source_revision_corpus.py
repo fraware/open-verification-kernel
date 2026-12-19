@@ -199,6 +199,72 @@ def _evaluation_statuses(ir, source_effects: list[SourceEffect]) -> dict[str, st
     return dict(sorted(statuses.items()))
 
 
+
+def _source_key_to_ir_effect_id(ir, source_effects: list[SourceEffect]) -> dict[str, str]:
+    """Bind the independent source key to the compiled sink occurrence."""
+    by_line = {item.line: item.key for item in source_effects}
+    if len(by_line) != len(source_effects):
+        raise ValueError("ambiguous source-sink lines in diagnostic")
+    result: dict[str, str] = {}
+    for effect in ir.protected_effects:
+        source_range = effect.origin.source_range
+        line = source_range.start_line if source_range is not None else None
+        if line not in by_line:
+            raise ValueError("compiled effect origin absent from source diagnostic")
+        key = by_line[line]
+        if key in result:
+            raise ValueError("source key mapped to multiple compiled effects")
+        result[key] = effect.protected_effect_id
+    return result
+
+
+def _changed_leaf_paths(base: Any, head: Any, prefix: str = "") -> list[str]:
+    """Describe exact structured support changes, never infer equivalence."""
+    if type(base) is not type(head):
+        return [prefix or "$"]
+    if isinstance(base, dict):
+        changed: list[str] = []
+        for key in sorted(base.keys() | head.keys()):
+            field = f"{prefix}.{key}" if prefix else str(key)
+            if key not in base or key not in head:
+                changed.append(field)
+            else:
+                changed.extend(_changed_leaf_paths(base[key], head[key], field))
+        return changed
+    if isinstance(base, list):
+        if len(base) != len(head):
+            return [f"{prefix}.length"]
+        return [
+            field
+            for index, (left, right) in enumerate(zip(base, head))
+            for field in _changed_leaf_paths(left, right, f"{prefix}[{index}]")
+        ]
+    return [prefix or "$"] if base != head else []
+
+
+def _source_reuse_support_deltas(
+    base_ir, head_ir,
+    base_source_effects: list[SourceEffect],
+    head_source_effects: list[SourceEffect],
+    oracle_reuse: set[str],
+) -> dict[str, list[str]]:
+    """Expose exactly why the IR planner diverges from a source-AST oracle.
+
+    This diagnostic intentionally retains every location and CFG digest.
+    It has no effect on semantic reuse or evidence-cache admission.
+    """
+    from ovk.core.incremental_assurance import protected_effect_semantic_slice
+
+    base_ids = _source_key_to_ir_effect_id(base_ir, base_source_effects)
+    head_ids = _source_key_to_ir_effect_id(head_ir, head_source_effects)
+    diagnostics: dict[str, list[str]] = {}
+    for key in sorted(oracle_reuse & base_ids.keys() & head_ids.keys()):
+        previous = protected_effect_semantic_slice(base_ir, base_ids[key])
+        current = protected_effect_semantic_slice(head_ir, head_ids[key])
+        diagnostics[key] = _changed_leaf_paths(previous, current)
+    return diagnostics
+
+
 def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
     """Run provenance, oracle, planner, and same-checker outcome controls."""
 
@@ -255,6 +321,12 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
         unmodeled_base = {item.key for item in base_source_effects} - base_modeled_keys
         unmodeled_head = {item.key for item in head_source_effects} - head_modeled_keys
 
+        source_support_deltas = _source_reuse_support_deltas(
+            base_ir, head_ir,
+            base_source_effects, head_source_effects,
+            oracle_reuse,
+        )
+
         rows.append(
             {
                 "case_id": case["case_id"],
@@ -281,10 +353,19 @@ def run_corpus(manifest_path: Path, output_dir: Path) -> dict[str, Any]:
                     "unmodeled_base_source_keys": sorted(unmodeled_base),
                     "unmodeled_head_source_keys": sorted(unmodeled_head),
                 },
+                "source_oracle_reuse_support_changed_paths": source_support_deltas,
                 "unsafe_reuse_keys": sorted(unsafe_reuse),
                 "conservative_excess_reverification_keys": sorted(conservative_excess),
                 "head_same_checker_statuses": _evaluation_statuses(head_ir, head_source_effects),
             }
+        )
+
+    for row in rows:
+        details = row["source_oracle_reuse_support_changed_paths"]
+        print(
+            "Source support deltas:",
+            row["case_id"],
+            json.dumps(details, sort_keys=True),
         )
 
     report = {
