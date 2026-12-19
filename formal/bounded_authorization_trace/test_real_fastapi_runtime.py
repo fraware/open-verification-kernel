@@ -155,6 +155,36 @@ class ActualFastAPIDependencyTests(unittest.TestCase):
             self.assertEqual(unchecked.status_code, 200)
             self.assertEqual(writes, [2])
 
+    def test_unreviewed_provider_breaks_the_source_level_security_premise(self) -> None:
+        """Show that syntactically valid Depends alone cannot certify authentication."""
+        stmt, _ = parse_python_core(SAFE)
+        self.assertFalse(stmt.as_prior_source().abstract_result()[1])
+        with _real_fastapi_app(SAFE) as (client, session, writes):
+            self.assertEqual(session["authenticated_tenant"], 1)
+            route = next(
+                item for item in client.app.routes
+                if getattr(item, "path", None) == "/protected/{requested_tenant}"
+            )
+            self.assertEqual(len(route.dependant.dependencies), 1)
+            original_provider = route.dependant.dependencies[0].call
+
+            # This intentionally untrusted replacement demonstrates the exact
+            # external premise the source syntax verifier does NOT establish.
+            def request_controlled_provider(authenticated_tenant: int) -> int:
+                return authenticated_tenant
+
+            client.app.dependency_overrides[original_provider] = request_controlled_provider
+            try:
+                forged = client.post(
+                    "/protected/2",
+                    params={"feature_flag": "false", "authenticated_tenant": "2"},
+                )
+                self.assertEqual(forged.status_code, 200)
+                self.assertEqual(writes, [2])
+                self.assertEqual(session["authenticated_tenant"], 1)
+            finally:
+                client.app.dependency_overrides.clear()
+
     def test_independent_python_core_trace_matches_real_fastapi_outcomes(self) -> None:
         """Adversarially compare event *order* and denial, not only write existence."""
         for label, source in (
