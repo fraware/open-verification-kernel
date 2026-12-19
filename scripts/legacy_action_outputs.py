@@ -19,6 +19,7 @@ FIXED_OUTPUTS = (
     "ovk-artifact-manifest.json", "ovk-evidence-quality.json",
     "ovk-provenance.json", "ovk-attestation-envelope.json",
     "ovk-source-binding.json", "ovk-advisory-pr-summary.md",
+    "ovk-assurance-review.json",
 )
 CUSTOM_OUTPUTS = {
     "OVK_EVIDENCE_OUTPUT": "ovk-evidence.json",
