@@ -214,7 +214,8 @@ def test_run_check_builds_assurance_diff_from_exact_git_revisions(
         validate_portable_assurance_review(artifact, evidence=evidence, evidence_bytes=raw)
         return artifact
 
-    (repo / "changed-files.txt").write_text("routes.py\n", encoding="utf-8")
+    # Changed-file declarations match the actual Git comparison in each case.
+    (repo / "changed-files.txt").write_text("README.md\n", encoding="utf-8")
     good = check_on_revision(base_sha, head_sha, name="good-artifact")
     assert good["typed_review_available"] is True
     assert good["guarantees"][0]["head_model_status"] == "established"
@@ -226,6 +227,7 @@ def test_run_check_builds_assurance_diff_from_exact_git_revisions(
     _git(repo, "add", "routes.py")
     _git(repo, "commit", "-m", "remove security-critical workspace scope")
     unsafe_sha = _git(repo, "rev-parse", "HEAD")
+    (repo / "changed-files.txt").write_text("routes.py\n", encoding="utf-8")
     negative = check_on_revision(head_sha, unsafe_sha, name="negative-artifact")
     assert negative["typed_review_available"] is True
     assert negative["guarantees"][0]["head_model_status"] != "established"
