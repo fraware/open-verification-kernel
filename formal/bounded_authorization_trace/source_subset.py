@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Fail-closed Python AST recognizer for one formally modeled FastAPI fragment.
+
+Acceptance recognizes syntax only. The output is a model expression and a Lean
+proof obligation; no Python runtime equivalence or production relying authority
+is established by this script. The runtime binding assumptions in the JSON
+report need independent enforcement and verification.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import hashlib
+import json
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+MAX_SOURCE_BYTES = 64 * 1024
+MAX_DEPTH = 12
+MAX_STATEMENTS = 96
+SCHEMA = "ovk.bounded_fastapi_source_fragment.v1-development"
+
+ASSUMPTIONS = [
+    "request and authenticated tenant values are exact builtin nonnegative integers",
+    "authenticated_tenant is supplied by a trusted server binding, never by untrusted request input",
+    "the builtin PermissionError constructor is unshadowed and raising it exits this handler",
+    "protected_write is the fixed reviewed sink; its call emits exactly one modeled protected write",
+    "the router and FastAPI route attachment resolve to the reviewed static application",
+    "feature_flag is an exact builtin bool and evaluating the branch condition has no effects",
+    "no monkeypatching, rebinding, reflection, instrumentation or unmodeled middleware affects this handler",
+]
+
+
+class UnsupportedSource(ValueError):
+    """Source lies outside the explicitly modeled syntactic language."""
+
+
+@dataclass(frozen=True)
+class Stmt:
+    """Normalized syntax for the bounded Lean Source.Stmt language."""
+
+    tag: Literal["noop", "checkTenant", "protectedWrite", "seq", "branch"]
+    children: tuple["Stmt", ...] = ()
+
+    def __post_init__(self) -> None:
+        expected = 2 if self.tag in {"seq", "branch"} else 0
+        if len(self.children) != expected:
+            raise ValueError(f"{self.tag} expects {expected} children")
+
+    def as_json(self) -> dict[str, object]:
+        return {"tag": self.tag, "children": [child.as_json() for child in self.children]}
+
+    def as_lean(self) -> str:
+        root = "BoundedAuthorizationTrace.Source.Stmt"
+        if not self.children:
+            return f"({root}.{self.tag})"
+        return f"({root}.{self.tag} {self.children[0].as_lean()} {self.children[1].as_lean()})"
+
+    def abstract_result(self) -> tuple[bool, bool]:
+        """Mirror the small abstract checker to select the Lean obligation."""
+        if self.tag == "noop":
+            return True, False
+        if self.tag == "checkTenant":
+            return False, False
+        if self.tag == "protectedWrite":
+            return True, True
+        a, b = (child.abstract_result() for child in self.children)
+        if self.tag == "seq":
+            return a[0] and b[0], a[1] or (a[0] and b[1])
+        return a[0] or b[0], a[1] or b[1]
+
+
+def _name(node: ast.AST, value: str) -> bool:
+    return isinstance(node, ast.Name) and node.id == value
+
+
+def _call(node: ast.AST, name: str, argument: str | None = None) -> bool:
+    if not isinstance(node, ast.Call) or not _name(node.func, name) or node.keywords:
+        return False
+    if argument is None:
+        return not node.args
+    return len(node.args) == 1 and _name(node.args[0], argument)
+
+
+def _guard(node: ast.If) -> bool:
+    test = node.test
+    if not (
+        isinstance(test, ast.Compare)
+        and _name(test.left, "requested_tenant")
+        and len(test.ops) == 1
+        and isinstance(test.ops[0], ast.NotEq)
+        and len(test.comparators) == 1
+        and _name(test.comparators[0], "authenticated_tenant")
+        and len(node.body) == 1
+        and not node.orelse
+    ):
+        return False
+    statement = node.body[0]
+    return (
+        isinstance(statement, ast.Raise)
+        and statement.cause is None
+        and _call(statement.exc, "PermissionError")
+    )
+
+
+def _parse_stmt(node: ast.stmt, *, depth: int) -> Stmt:
+    if depth > MAX_DEPTH:
+        raise UnsupportedSource("AST nesting exceeds the supported bound")
+    if isinstance(node, ast.Pass):
+        return Stmt("noop")
+    if isinstance(node, ast.Expr) and _call(node.value, "protected_write", "requested_tenant"):
+        return Stmt("protectedWrite")
+    if isinstance(node, ast.If):
+        if _guard(node):
+            return Stmt("checkTenant")
+        if _name(node.test, "feature_flag") and node.body and node.orelse:
+            return Stmt(
+                "branch",
+                (_parse_block(node.body, depth=depth + 1),
+                 _parse_block(node.orelse, depth=depth + 1)),
+            )
+    raise UnsupportedSource(
+        f"unsupported statement/guard/call: {type(node).__name__} at line {node.lineno}"
+    )
+
+
+def _parse_block(nodes: list[ast.stmt], *, depth: int) -> Stmt:
+    if not nodes:
+        raise UnsupportedSource("empty source block is unsupported")
+    parts = [_parse_stmt(node, depth=depth) for node in nodes]
+    result = parts[0]
+    for statement in parts[1:]:
+        result = Stmt("seq", (result, statement))
+    return result
+
+
+def _function_shape(node: ast.AST) -> ast.FunctionDef:
+    if not isinstance(node, ast.FunctionDef) or node.name != "handle":
+        raise UnsupportedSource("expected one synchronous handler named handle")
+    args = node.args
+    if (
+        args.posonlyargs or args.kwonlyargs or args.vararg is not None
+        or args.kwarg is not None or args.defaults or args.kw_defaults
+        or node.returns is not None or node.type_comment is not None
+        or getattr(node, "type_params", [])
+        or len(args.args) != 3
+    ):
+        raise UnsupportedSource("handler signature is outside the trusted fragment")
+    expected = (
+        ("requested_tenant", "int"),
+        ("authenticated_tenant", "int"),
+        ("feature_flag", "bool"),
+    )
+    if any(
+        item.arg != name or not _name(item.annotation, annotation)
+        or item.type_comment is not None
+        for item, (name, annotation) in zip(args.args, expected, strict=True)
+    ):
+        raise UnsupportedSource("handler parameters or annotations do not match model contract")
+    if len(node.decorator_list) != 1:
+        raise UnsupportedSource("only one static FastAPI route decorator is supported")
+    decorator = node.decorator_list[0]
+    if not (
+        isinstance(decorator, ast.Call)
+        and isinstance(decorator.func, ast.Attribute)
+        and _name(decorator.func.value, "router")
+        and decorator.func.attr == "post"
+        and len(decorator.args) == 1
+        and isinstance(decorator.args[0], ast.Constant)
+        and decorator.args[0].value == "/protected/{requested_tenant}"
+        and not decorator.keywords
+    ):
+        raise UnsupportedSource("handler route is not the fixed declared endpoint")
+    return node
+
+
+def parse_source(data: bytes) -> tuple[Stmt, dict[str, str]]:
+    """Recognize the complete, fixed-shape module and return its normalized AST."""
+    if len(data) > MAX_SOURCE_BYTES:
+        raise UnsupportedSource("source exceeds bounded 64 KiB limit")
+    try:
+        source = data.decode("utf-8", errors="strict")
+        tree = ast.parse(source, mode="exec", feature_version=(3, 11))
+    except (UnicodeError, SyntaxError, ValueError) as exc:
+        raise UnsupportedSource("source does not parse as UTF-8 Python 3.11 syntax") from exc
+    if len(list(ast.walk(tree))) > MAX_STATEMENTS:
+        raise UnsupportedSource("source AST exceeds the bounded node budget")
+    if len(tree.body) != 3:
+        raise UnsupportedSource("module must contain exactly a FastAPI import, router and handler")
+    imported, initialized, declared = tree.body
+    if not (
+        isinstance(imported, ast.ImportFrom)
+        and imported.module == "fastapi" and imported.level == 0
+        and len(imported.names) == 1
+        and imported.names[0].name == "APIRouter"
+        and imported.names[0].asname is None
+    ):
+        raise UnsupportedSource("module import is not the reviewed FastAPI constructor")
+    if not (
+        isinstance(initialized, ast.Assign)
+        and len(initialized.targets) == 1
+        and _name(initialized.targets[0], "router")
+        and _call(initialized.value, "APIRouter")
+    ):
+        raise UnsupportedSource("router construction is not the fixed static form")
+    handler = _function_shape(declared)
+    statement = _parse_block(handler.body, depth=0)
+    return statement, {
+        "source_sha256": hashlib.sha256(data).hexdigest(),
+        "normalized_ast_sha256": hashlib.sha256(
+            ast.dump(tree, annotate_fields=True, include_attributes=False).encode("utf-8")
+        ).hexdigest(),
+    }
+
+
+def generate_lean(stmt: Stmt, *, digest: str, predicted_write: bool) -> str:
+    """Generate an independently Lean-checked model verdict proposition."""
+    expected = "true" if predicted_write else "false"
+    return (
+        "import BoundedAuthorizationTrace\n\n"
+        "-- Bounded source AST SHA-256: " + digest + "\n"
+        "-- This file certifies the Lean source model, not the Python AST frontend.\n"
+        "def boundedSourceHandler : BoundedAuthorizationTrace.Source.Stmt :=\n"
+        f"  {stmt.as_lean()}\n\n"
+        "theorem bounded_source_model_result :\n"
+        "    (BoundedAuthorizationTrace.analyze\n"
+        "      (BoundedAuthorizationTrace.Source.lower boundedSourceHandler)).mayEmit = "
+        + expected + " := by decide\n\n"
+        "#check BoundedAuthorizationTrace.Source.no_unauthorized_source_write\n"
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--lean-output", type=Path, required=True)
+    parser.add_argument("--json-output", type=Path, required=True)
+    parser.add_argument("--expect", choices=["safe", "potential_effect"], required=True)
+    args = parser.parse_args(argv)
+    try:
+        if args.source.is_symlink() or not args.source.is_file():
+            raise UnsupportedSource("source must be an ordinary file")
+        if args.lean_output == args.json_output or any(
+            path.is_symlink() for path in (args.lean_output, args.json_output)
+        ):
+            raise UnsupportedSource("ambiguous or symlinked output destination")
+        stmt, identity = parse_source(args.source.read_bytes())
+        _, may_emit = stmt.abstract_result()
+        observed = "potential_effect" if may_emit else "safe"
+        if observed != args.expect:
+            raise UnsupportedSource(
+                f"expected {args.expect}, but conservative model reports {observed}"
+            )
+        report = {
+            "schema_version": SCHEMA,
+            **identity,
+            "python_ast_feature_version": "3.11",
+            "source_model": stmt.as_json(),
+            "model_predicted_status": observed,
+            "lean_claim_source_model_only": True,
+            "checked_by_lean": False,
+            "python_frontend_correspondence_machine_proved": False,
+            "concrete_python_runtime_soundness_machine_proved": False,
+            "production_reliance_authorized": False,
+            "runtime_contract_assumptions": ASSUMPTIONS,
+        }
+        args.lean_output.parent.mkdir(parents=True, exist_ok=True)
+        args.json_output.parent.mkdir(parents=True, exist_ok=True)
+        args.lean_output.write_text(
+            generate_lean(
+                stmt, digest=identity["source_sha256"], predicted_write=may_emit
+            ),
+            encoding="utf-8",
+        )
+        args.json_output.write_text(
+            json.dumps(report, sort_keys=True, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    except (UnsupportedSource, OSError, ValueError) as error:
+        parser.exit(status=2, message=f"source fragment unqualified: {error}\n")
+    print(f"bounded model translated: {observed}; Lean proof check still required")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
