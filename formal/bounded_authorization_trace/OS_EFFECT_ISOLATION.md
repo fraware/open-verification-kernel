@@ -22,11 +22,18 @@ The worker program runs under an OS UID distinct from the caller and from
 root, uses a private directory with mode 0700, and a protected SQLite file
 with mode 0600. The unprivileged app process cannot traverse the private
 directory. The worker's separate Unix-domain socket remains accessible
-to the app for deliberately bounded dispatch requests.
+to the app for deliberately bounded dispatch requests. The outer parent
+directory and worker source files are owned by root in the test setup,
+preventing a client from renaming the socket directory or modifying the
+worker's executable source via writable parent directories. The public
+issuer key is also root-owned/read-only before worker launch.
 
 The worker accepts a single operation: a JSON record containing the
 requested integer tenant and an opaque signed capability. It checks the
 client's Linux SO_PEERCRED UID and rejects all other request shapes.
+The client independently checks the server-side SO_PEERCRED UID against
+the known nobody account, preventing acceptance of a same-UID replacement
+socket process in this exact runner environment.
 There is no SQL, key-administration, revocation or arbitrary code execution
 command in the socket protocol.
 
@@ -52,8 +59,10 @@ sends four requests from the unprivileged app identity:
 4. Corrupted token: refused.
 
 Before making requests the client independently attempts to list the
-private directory and connect to the SQLite file. Both accesses must fail
-under its current nonroot OS identity. After the worker exits, the
+private directory, connect to the SQLite file, rename the service socket
+directory, modify the staged worker source, and overwrite the root-owned
+public-key file. All accesses must fail under its current nonroot OS identity.
+After the worker exits, the
 **privileged test harness**, acting as the worker UID, directly inspects
 the SQLite file and confirms exactly one matching persistent row.
 
