@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m unittest -v test_source_subset test_real_fastapi_runtime test_python_core_bridge
+          python -m unittest -v test_source_subset test_real_fastapi_runtime test_python_core_bridge test_runtime_binding_contract
 
   independent-lean-source-model:
     name: Generate and kernel-check Git-bound source-model certificates
