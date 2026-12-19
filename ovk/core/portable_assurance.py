@@ -16,6 +16,7 @@ import hashlib
 import json
 from typing import Any, Mapping
 
+from ovk import __version__ as OVK_VERSION
 from ovk.core.bundle import content_digest
 from ovk.core.pr_assurance_review import PullRequestAssuranceReview
 
@@ -162,6 +163,7 @@ def build_portable_assurance_review(
 
     report: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
+        "ovk_version": OVK_VERSION,
         "kind": "read_only_advisory_model_diagnostic",
         "automatic_assurance_status": status,
         "typed_review_available": available,
@@ -214,6 +216,8 @@ def validate_portable_assurance_review(
     """Validate local integrity and source identity, not proof soundness/authority."""
     if report.get("schema_version") != SCHEMA_VERSION:
         raise PortableAssuranceError("unknown portable assurance format")
+    if report.get("ovk_version") != OVK_VERSION:
+        raise PortableAssuranceError("portable assurance tool version mismatch")
     if report.get("kind") != "read_only_advisory_model_diagnostic":
         raise PortableAssuranceError("unsupported assurance authority class")
     for flag in (
