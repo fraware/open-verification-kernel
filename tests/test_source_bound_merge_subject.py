@@ -188,6 +188,9 @@ def test_cli_emits_observed_merge_subject_and_keeps_event_pr_head(
 
 def test_cli_rejects_fake_subject_before_publishing_evidence(merge_pr: dict, tmp_path: Path) -> None:
     output = tmp_path / "out-rejected"
+    output.mkdir()
+    stale = output / "ovk-assurance-review.json"
+    stale.write_text('{"typed_review_available": true, "stale": true}', encoding="utf-8")
     outcome = CliRunner().invoke(
         app, [
             "check", "--diff", str(merge_pr["diff"]),
@@ -200,5 +203,6 @@ def test_cli_rejects_fake_subject_before_publishing_evidence(merge_pr: dict, tmp
         ],
     )
     assert outcome.exit_code != 0
+    assert not stale.exists(), "rejected source must not retain old assurance artifact"
     assert "refusing unbound evidence subject" in outcome.output
     assert not (output / "ovk-evidence.json").exists()
