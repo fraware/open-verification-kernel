@@ -9,7 +9,7 @@
 [![FormalPR-Bench](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/fraware/open-verification-kernel/main/docs/benchmarks/leaderboard-badge.json)](docs/benchmarks/latest-leaderboard-summary.json)
 [![Docs](https://img.shields.io/badge/docs-v1.3.0--rc.1-green.svg)](docs/README.md)
 
-[Quick start](#quick-start) · [Add to CI](#github-actions) · [Contribute](#contribute) · [Documentation](docs/README.md)
+[Quick start](#quick-start) · [Add to CI](#github-actions) · [North Star](docs/NORTH_STAR_AND_PRODUCT_MANDATE.md) · [Contribute](#contribute) · [Documentation](docs/README.md)
 
 </div>
 
@@ -57,6 +57,10 @@ Details and fallback rules: [docs/BACKENDS.md](docs/BACKENDS.md).
 <!-- END OVK_CAPABILITY_TABLE -->
 
 ---
+
+## North Star
+
+OVK aims to maintain **justified verification commitments across code changes**: the exact property, source and model assumptions, native checker evidence, and conditions under which a prior conclusion can be relied upon. Initial supported checks are deliberately bounded and advisory. The [project mandate](docs/NORTH_STAR_AND_PRODUCT_MANDATE.md) defines the long-term direction; the [90-day plan](docs/EXECUTION_PROGRAM_2026-12_TO_2027-03.md) separates product validation from research and release qualification.
 
 ## Why this exists
 
