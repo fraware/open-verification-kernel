@@ -18,6 +18,11 @@ def test_frozen_source_revision_corpus(tmp_path: Path) -> None:
     }
     assert all(case["upstream_git_blobs_verified"] for case in cases.values())
     assert all(not case["unsafe_reuse_keys"] for case in cases.values())
+    assert all(
+        not case["extractor_coverage"]["unmodeled_base_source_keys"]
+        and not case["extractor_coverage"]["unmodeled_head_source_keys"]
+        for case in cases.values()
+    )
     assert (
         len(
             cases["fastapi_delete_route_security_refactor"]["source_oracle"][
