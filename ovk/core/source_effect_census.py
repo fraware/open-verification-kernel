@@ -179,9 +179,10 @@ def compare_configured_effect_census(
         modeled[_path_line_effect(origin.path, span.start_line, name)] += 1
     # Syntactically identical multiple calls on one source line cannot be
     # disambiguated by this deliberately small reference scanner.
-    for key, count in (observed + modeled).items():
-        if count > 1:
-            reasons.add(f"ambiguous_duplicate_effect_occurrence:{key}")
+    for occurrences in (observed, modeled):
+        for key, count in occurrences.items():
+            if count > 1:
+                reasons.add(f"ambiguous_duplicate_effect_occurrence:{key}")
 
     missing = tuple(sorted((observed - modeled).elements()))
     extra = tuple(sorted((modeled - observed).elements()))
