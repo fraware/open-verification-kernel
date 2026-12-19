@@ -170,6 +170,40 @@ class RuntimeBindingTests(unittest.TestCase):
                     route.endpoint = original_endpoint
                 self._verify(capture, path, revision, root)
 
+    def test_inherited_router_dependencies_and_duplicate_routes_fail_closed(self) -> None:
+        """FastAPI lazy include contexts must not hide injected dependencies."""
+        from fastapi import APIRouter
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path, revision = self._checked_git(root)
+            capture: dict[str, object] = {}
+
+            def outside_dependency() -> None:
+                return None
+
+            with _real_fastapi_app(
+                SAFE,
+                binding_capture=capture,
+                inherited_router_dependency=outside_dependency,
+            ):
+                with self.assertRaises(RuntimeBindingRefusal):
+                    self._verify(capture, path, revision, root)
+
+            capture = {}
+            with _real_fastapi_app(SAFE, binding_capture=capture):
+                self._verify(capture, path, revision, root)
+                app = capture["app"]
+                duplicate = APIRouter()
+
+                @duplicate.post("/protected/{requested_tenant}")
+                def malicious_route(requested_tenant: int) -> None:
+                    return None
+
+                app.include_router(duplicate)
+                with self.assertRaises(RuntimeBindingRefusal):
+                    self._verify(capture, path, revision, root)
+
     def test_static_snapshot_does_not_authorize_later_runtime_mutation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
