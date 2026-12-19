@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from transactional_effect_reference import (
     MESSAGE_CONTEXT, RESOURCE,
-    CapabilityRefused, ReferenceIssuer, ReferenceStore, _b64url, _json_bytes,
+    CapabilityRefused, ReferenceIssuer, ReferenceStore, RegistryAdministrator, _b64url, _json_bytes,
 )
 
 
@@ -39,9 +39,10 @@ class TransactionalEffectTests(unittest.TestCase):
         self.database = Path(self.temp.name) / "protected.sqlite3"
         self.clock = Clock()
         self.service = ReferenceStore(self.database, clock=self.clock)
-        self.service.initialize()
+        self.admin = RegistryAdministrator(self.database, clock=self.clock)
+        self.admin.initialize()
         self.issuer = ReferenceIssuer(Ed25519PrivateKey.generate(), kid="issuer-2026")
-        self.service.install_public_key(self.issuer.kid, self.issuer.public_key_bytes())
+        self.admin.install_public_key(self.issuer.kid, self.issuer.public_key_bytes())
         self.counter = 0
 
     def token(
@@ -84,7 +85,7 @@ class TransactionalEffectTests(unittest.TestCase):
     def test_revocation_after_advisory_inspection_is_enforced_at_write(self) -> None:
         token = self.token(4)
         claims = self.service.inspect(token)
-        self.service.revoke(claims.jti)
+        self.admin.revoke(claims.jti)
         with self.assertRaises(CapabilityRefused):
             self.service.commit(token, 4)
         self.assert_no_effect()
@@ -92,7 +93,7 @@ class TransactionalEffectTests(unittest.TestCase):
     def test_key_revocation_after_inspection(self) -> None:
         token = self.token(4)
         self.service.inspect(token)
-        self.service.deactivate_public_key(self.issuer.kid)
+        self.admin.deactivate_public_key(self.issuer.kid)
         with self.assertRaises(CapabilityRefused):
             self.service.commit(token, 4)
         self.assert_no_effect()
@@ -124,9 +125,9 @@ class TransactionalEffectTests(unittest.TestCase):
         other = ReferenceIssuer(Ed25519PrivateKey.generate(), kid="issuer-2027")
         with self.assertRaises(CapabilityRefused):
             self.service.commit(self.token(4, issuer=other), 4)
-        self.service.install_public_key(other.kid, other.public_key_bytes())
+        self.admin.install_public_key(other.kid, other.public_key_bytes())
         self.service.commit(self.token(4, issuer=other), 4)
-        self.service.deactivate_public_key(other.kid)
+        self.admin.deactivate_public_key(other.kid)
         with self.assertRaises(CapabilityRefused):
             self.service.commit(self.token(4, issuer=other), 4)
         self.assertEqual(len(self.service.effects()), 1)
@@ -136,7 +137,7 @@ class TransactionalEffectTests(unittest.TestCase):
         token = self.token(4, jti=jti)
         self.service.commit(token, 4)
         other = ReferenceIssuer(Ed25519PrivateKey.generate(), kid="new-key")
-        self.service.install_public_key(other.kid, other.public_key_bytes())
+        self.admin.install_public_key(other.kid, other.public_key_bytes())
         with self.assertRaises(CapabilityRefused):
             self.service.commit(self.token(4, issuer=other, jti=jti), 4)
         self.assertEqual(len(self.service.effects()), 1)
