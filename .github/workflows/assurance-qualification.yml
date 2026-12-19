@@ -25,6 +25,7 @@ on:
       - 'scripts/benchmark_pe_native_solver_reuse.py'
       - 'benchmarks/pe_reuse_source_corpus/**'
       - 'tests/test_pe_source_revision_corpus.py'
+      - 'tests/test_protected_effect_semantic_projection.py'
       - 'tests/test_pe_native_solver_reuse_benchmark.py'
       - 'tests/test_protected_effect_evidence_reuse.py'
       - 'tests/test_protected_effect_evaluation.py'
@@ -86,6 +87,7 @@ jobs:
       - name: Evaluate frozen source-derived reuse corpus
         run: |
           pytest -q tests/test_pe_source_revision_corpus.py
+          pytest -q tests/test_protected_effect_semantic_projection.py
           python -m scripts.run_pe_source_revision_corpus \
             --output-dir .verification/pe-source-corpus
       - name: Measure native Z3 work suppression
