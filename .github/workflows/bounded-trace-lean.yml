@@ -1,0 +1,38 @@
+name: Bounded Authorization Trace Lean Proof
+
+on:
+  pull_request:
+    paths:
+      - "formal/bounded_authorization_trace/**"
+      - ".github/workflows/bounded-trace-lean.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kernel-checked-abstract-trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout exact change source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Lean and compile
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee
+        with:
+          lake-package-directory: formal/bounded_authorization_trace
+          build: "true"
+          test: "false"
+          lint: "false"
+
+      - name: Recheck with patched kernel and bundled independent checkers
+        working-directory: formal/bounded_authorization_trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          lean --version
+          test "$(cat lean-toolchain)" = "leanprover/lean4:v4.35.0"
+          lake check --paranoid
