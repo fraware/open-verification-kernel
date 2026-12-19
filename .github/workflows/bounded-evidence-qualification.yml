@@ -6,6 +6,9 @@ on:
       - "ovk/core/automatic_pr_assurance.py"
       - "ovk/core/bounded_evidence_packet.py"
       - "ovk/core/source_replay.py"
+      - "ovk/core/source_effect_census.py"
+      - "ovk/core/git_source_effect_census.py"
+      - "tests/test_source_effect_census.py"
       - "ovk/core/portable_assurance.py"
       - "ovk/cli.py"
       - "tests/test_automatic_pr_assurance_git_integration.py"
@@ -43,10 +46,13 @@ jobs:
             ovk/core/automatic_pr_assurance.py \
             ovk/core/bounded_evidence_packet.py \
             ovk/core/source_replay.py \
+            ovk/core/source_effect_census.py \
+            ovk/core/git_source_effect_census.py \
             ovk/core/portable_assurance.py \
             tests/test_automatic_pr_assurance_git_integration.py \
             tests/test_portable_assurance.py \
-            tests/test_source_bound_merge_subject.py
+            tests/test_source_bound_merge_subject.py \
+            tests/test_source_effect_census.py
       - name: Run real Git and original-evidence tampering controls
         run: |
           python -m pytest -q --maxfail=1 \
