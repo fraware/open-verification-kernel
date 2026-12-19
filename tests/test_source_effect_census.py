@@ -134,3 +134,16 @@ def test_empty_sink_profile_and_duplicate_same_line_do_not_qualify() -> None:
     )
     assert ambiguous.status in {"unresolved", "mismatch"}
     assert any("ambiguous_duplicate_effect_occurrence" in r for r in ambiguous.reasons)
+
+
+def test_source_route_method_change_without_updated_ir_is_not_matched() -> None:
+    ir = _ir()
+    changed = SOURCE.replace('@app.get("/workspaces/', '@app.post("/workspaces/')
+    assert changed != SOURCE
+    result = compare_configured_effect_census(
+        ir=ir,
+        source_files={"routes.py": changed},
+        sink_effects=PROFILE.sink_effects,
+    )
+    assert result.status == "unresolved", result.to_dict()
+    assert any("source_route_not_represented_in_ir" in reason for reason in result.reasons)
