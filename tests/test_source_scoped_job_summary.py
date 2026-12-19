@@ -272,3 +272,35 @@ def test_action_uploads_scoped_report_without_uploading_raw_diff(tmp_path: Path)
     from scripts.legacy_action_outputs import FIXED_OUTPUTS
     assert "ovk-advisory-pr-summary.md" in FIXED_OUTPUTS
     assert "local_result_available == 'true'" in summary["if"]
+
+
+def test_source_bound_guarantee_diagnostic_appended_with_exact_local_identity() -> None:
+    """A portable model diagnostic travels only with its matching PR observation."""
+    from ovk.core.portable_assurance import build_portable_assurance_review
+
+    observed = evidence("allow")
+    observed["subject"]["base_sha"] = BASE
+    raw = json.dumps(observed, sort_keys=True).encode("utf-8")
+    auxiliary = build_portable_assurance_review(
+        plan={"pr_assurance_review": {
+            "status": "unavailable",
+            "reason_codes": ["evidence_signing_key_unavailable"],
+        }},
+        evidence=observed,
+        evidence_bytes=raw,
+        source_receipt=receipt(),
+    )
+    rendered = build_summary(observed, receipt(), raw, DIFF_BYTES, auxiliary)
+    assert "Durable guarantee diagnostic" in rendered
+    assert "unavailable or not applicable" in rendered
+    assert "An `allow` is not permission to merge" in rendered
+
+    corrupt = copy.deepcopy(auxiliary)
+    corrupt["typed_review_available"] = True
+    with pytest.raises(ObservationError, match="digest"):
+        build_summary(observed, receipt(), raw, DIFF_BYTES, corrupt)
+
+    mismatched = copy.deepcopy(auxiliary)
+    mismatched["subject"]["head_sha"] = HEAD
+    with pytest.raises(ObservationError):
+        build_summary(observed, receipt(), raw + b"mismatch", DIFF_BYTES, mismatched)

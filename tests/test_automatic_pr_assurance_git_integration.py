@@ -4,7 +4,14 @@ import json
 import subprocess
 from pathlib import Path
 
+from typer.testing import CliRunner
+
+from ovk.cli import app
 from ovk.core.check import run_check
+from ovk.core.portable_assurance import (
+    build_portable_assurance_review,
+    validate_portable_assurance_review,
+)
 
 
 SECURE_ROUTE = """
@@ -157,3 +164,77 @@ def test_run_check_builds_assurance_diff_from_exact_git_revisions(
     assert "### Guarantee Diff" in result.markdown
     assert "### Assurance Diff" in result.markdown
     assert "current_established_reused" in result.markdown
+
+    # A real two-revision Git check must preserve the typed guarantee result
+    # in a portable diagnostic, not just transient stdout or an internal plan.
+    evidence_payload = result.bundle.model_dump(mode="json")
+    evidence_bytes = json.dumps(evidence_payload, sort_keys=True).encode("utf-8")
+    portable = build_portable_assurance_review(
+        plan=result.plan,
+        evidence=evidence_payload,
+        evidence_bytes=evidence_bytes,
+    )
+    validate_portable_assurance_review(
+        portable, evidence=evidence_payload, evidence_bytes=evidence_bytes,
+    )
+    assert portable["typed_review_available"] is True
+    assert portable["source_binding_level"] == "caller_or_event_supplied"
+    assert portable["subject"]["base_sha"] == base_sha
+    assert portable["subject"]["head_sha"] == head_sha
+    assert [claim["guarantee_id"] for claim in portable["guarantees"]] == [
+        "G-WORKSPACE-AGENT-READ"
+    ]
+    assert portable["guarantees"][0]["head_model_status"] == "established"
+    assert portable["guarantees"][0]["head_evidence_origin"] == "reused"
+    assert portable["historical_certificate_transport_qualified"] is False
+    assert portable["production_reliance_authorized"] is False
+
+    # Exercise the actual public CLI artifact path on the same committed Git
+    # source, then on a scope-bypassing revision and on an unavailable signer.
+    runner = CliRunner()
+
+    def check_on_revision(base: str, head: str, *, name: str) -> dict:
+        out = tmp_path / name
+        response = runner.invoke(
+            app,
+            [
+                "check", "--diff", "changed-files.txt",
+                "--repo", "example/consumer",
+                "--base-sha", base,
+                "--head-sha", head,
+                "--output-dir", str(out),
+                "--advisory", "--no-cache",
+            ],
+        )
+        assert response.exit_code == 0, response.output
+        assert "### Assurance Diff" in (out / "ovk-pr-comment.md").read_text(encoding="utf-8")
+        raw = (out / "ovk-evidence.json").read_bytes()
+        evidence = json.loads(raw)
+        artifact = json.loads((out / "ovk-assurance-review.json").read_text(encoding="utf-8"))
+        validate_portable_assurance_review(artifact, evidence=evidence, evidence_bytes=raw)
+        return artifact
+
+    # Changed-file declarations match the actual Git comparison in each case.
+    (repo / "changed-files.txt").write_text("README.md\n", encoding="utf-8")
+    good = check_on_revision(base_sha, head_sha, name="good-artifact")
+    assert good["typed_review_available"] is True
+    assert good["guarantees"][0]["head_model_status"] == "established"
+
+    changed = SECURE_ROUTE.replace(
+        "svc.get(agent_id, workspace_id=workspace_id)", "svc.get(agent_id)"
+    )
+    (repo / "routes.py").write_text(changed + "\n", encoding="utf-8")
+    _git(repo, "add", "routes.py")
+    _git(repo, "commit", "-m", "remove security-critical workspace scope")
+    unsafe_sha = _git(repo, "rev-parse", "HEAD")
+    (repo / "changed-files.txt").write_text("routes.py\n", encoding="utf-8")
+    negative = check_on_revision(head_sha, unsafe_sha, name="negative-artifact")
+    assert negative["typed_review_available"] is True
+    assert negative["guarantees"][0]["head_model_status"] != "established"
+    assert negative["production_reliance_authorized"] is False
+
+    monkeypatch.delenv("OVK_SIGNING_KEY")
+    unresolved = check_on_revision(head_sha, unsafe_sha, name="unresolved-artifact")
+    assert unresolved["typed_review_available"] is False
+    assert "evidence_signing_key_unavailable" in unresolved["reason_codes"]
+    assert not unresolved["guarantees"]

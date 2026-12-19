@@ -42,6 +42,10 @@ from ovk.core.sprint1_runner import (
     write_sprint1_outputs,
 )
 from ovk.core.check import load_diff_or_changed_files, run_check
+from ovk.core.portable_assurance import (
+    build_portable_assurance_review,
+    validate_portable_assurance_review,
+)
 from ovk.core.context import build_repository_context
 from ovk.core.counterexample_translator import repair_hint_for_counterexample, write_generated_tests
 from ovk.core.doctor import run_doctor
@@ -733,6 +737,17 @@ def check(
 ) -> None:
     """Infer, compile, and verify affected lanes for a PR diff."""
     enforce_exit = strict or not advisory
+    # Reserve and invalidate the portable result *before* source collection or
+    # checker execution. Any subsequent exception must not leave a stale PASS.
+    if output_dir.is_symlink():
+        raise typer.BadParameter("refusing symlinked check output directory")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    assurance_path = output_dir / "ovk-assurance-review.json"
+    if assurance_path.is_symlink() or (
+        assurance_path.exists() and not assurance_path.is_file()
+    ):
+        raise typer.BadParameter("refusing unsafe portable assurance output")
+    assurance_path.unlink(missing_ok=True)
     input_path = diff or changed_files
     if source_binding is None:
         files, diff_text = load_diff_or_changed_files(input_path)
@@ -779,7 +794,7 @@ def check(
         preserve_explicit_subject=source_binding is not None,
         use_cache=not no_cache,
     )
-    output_dir.mkdir(parents=True, exist_ok=True)
+    # The durable guarantee diagnostic stays separate from lane authorization.
     paths = StandardOutputPaths(
         evidence=output_dir / "ovk-evidence.json",
         markdown=output_dir / "ovk-pr-comment.md",
@@ -787,7 +802,21 @@ def check(
         manifest=output_dir / "ovk-artifact-manifest.json",
         quality_report=output_dir / "ovk-evidence-quality.json",
     )
-    write_standard_run_outputs(result.bundle, paths)
+    write_standard_run_outputs(result.bundle, paths, markdown_override=result.markdown)
+    raw_evidence = paths.evidence.read_bytes()
+    receipt = read_json_file(source_binding) if source_binding is not None else None
+    assurance = build_portable_assurance_review(
+        plan=result.plan,
+        evidence=result.bundle.model_dump(mode="json"),
+        evidence_bytes=raw_evidence,
+        source_receipt=receipt,
+    )
+    validate_portable_assurance_review(
+        assurance,
+        evidence=result.bundle.model_dump(mode="json"),
+        evidence_bytes=raw_evidence,
+    )
+    write_json_file(assurance_path, assurance)
     record_run(result.bundle.model_dump(mode="json"))
     recommendation = str(result.bundle.decision.get("merge_recommendation", "require_human_review"))
     decision_state = _bundle_decision_state(result.bundle)
@@ -803,6 +832,46 @@ def check(
         typer.echo(result.markdown)
     if enforce_exit:
         raise typer.Exit(code=exit_code_for_decision_state(decision_state))
+
+
+@app.command("verify-assurance-review")
+def verify_assurance_review_cmd(
+    report: Path = typer.Argument(..., help="Portable source-derived assurance report JSON."),
+    evidence: Path = typer.Option(..., help="Exact locally retained ovk-evidence.json file."),
+) -> None:
+    """Check local review/evidence consistency, not authorization or proof soundness."""
+    from ovk.core.portable_assurance import (
+        PortableAssuranceError,
+        validate_portable_assurance_review,
+    )
+
+    try:
+        if report.is_symlink() or evidence.is_symlink():
+            raise PortableAssuranceError("refusing symlinked review or evidence input")
+        raw_evidence = evidence.read_bytes()
+        payload = read_json_file(report)
+        evidence_payload = json.loads(raw_evidence)
+        if not isinstance(payload, dict) or not isinstance(evidence_payload, dict):
+            raise PortableAssuranceError("review and evidence must be JSON objects")
+        validate_portable_assurance_review(
+            payload,
+            evidence=evidence_payload,
+            evidence_bytes=raw_evidence,
+        )
+    except (OSError, ValueError, TypeError) as error:
+        typer.echo(
+            f"OVK portable assurance local integrity failure: {error}",
+            err=True,
+        )
+        raise typer.Exit(code=2) from error
+
+    count = len(payload["guarantees"])
+    typer.echo(
+        f"OVK portable assurance local integrity OK; "
+        f"{count} governed model states; "
+        "source-model correspondence and signing authority NOT independently checked; "
+        "production reliance NOT authorized"
+    )
 
 
 @app.command("doctor")

@@ -353,6 +353,7 @@ runs:
           --evidence ovk-evidence.json \
           --source-binding ovk-source-binding.json \
           --diff .ovk-pr.diff \
+          --assurance-report ovk-assurance-review.json \
           --output "$GITHUB_STEP_SUMMARY" \
           --portable-output ovk-advisory-pr-summary.md
     - name: Enforce advisory completion
@@ -383,4 +384,5 @@ runs:
           ${{ inputs.verification-manifest != '' && format('{0}/**', inputs.bundle-output-dir) || '' }}
           ovk-branch-metadata.json
           ovk-source-binding.json
+          ovk-assurance-review.json
           ovk-advisory-pr-summary.md
