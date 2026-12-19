@@ -22,6 +22,9 @@ on:
       - 'scripts/compare_pe_performance.py'
       - 'scripts/replay_transitive_cache.py'
       - 'scripts/run_pe_source_revision_corpus.py'
+      - 'scripts/run_pe_cross_repo_revisions.py'
+      - 'benchmarks/pe_cross_repo_corpus/**'
+      - 'tests/test_pe_cross_repo_revisions.py'
       - 'scripts/benchmark_pe_native_solver_reuse.py'
       - 'benchmarks/pe_reuse_source_corpus/**'
       - 'tests/test_pe_source_revision_corpus.py'
@@ -90,6 +93,18 @@ jobs:
           pytest -q tests/test_protected_effect_semantic_projection.py
           python -m scripts.run_pe_source_revision_corpus \
             --output-dir .verification/pe-source-corpus
+      - name: Evaluate frozen cross-repository source revisions
+        run: |
+          pytest -q tests/test_pe_cross_repo_revisions.py
+          python -m scripts.run_pe_cross_repo_revisions \
+            --output-dir .verification/pe-cross-repo-corpus
+      - name: Upload cross-repository source applicability
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pe-cross-repo-development
+          path: .verification/pe-cross-repo-corpus/
+          if-no-files-found: error
+          retention-days: 90
       - name: Measure native Z3 work suppression
         run: |
           pytest -q tests/test_pe_native_solver_reuse_benchmark.py
