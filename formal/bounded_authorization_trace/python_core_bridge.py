@@ -147,9 +147,15 @@ def parse_python_core(data: bytes) -> tuple[PythonCoreStmt, dict[str, str]]:
 
 
 def generate_core_lean(core: PythonCoreStmt, source_sha256: str, status: str) -> str:
-    """Emit a theorem Lean itself checks on the richer syntax and its lowering."""
+    """Emit kernel-checkable results and, for safe terms, an actual safety theorem.
+
+    A computed false Boolean alone does not state the full semantic safety
+    property. The additional theorem quantifies over every unauthorized
+    context and every trace of the formal Python-core execution relation.
+    Its applicability to CPython is a separate, unproved premise.
+    """
     verdict = "false" if status == "safe" else "true"
-    return (
+    lean_text = (
         "import BoundedAuthorizationTrace\n\n"
         "-- Input exact source SHA-256: " + source_sha256 + "\n"
         "-- The Python runtime and AST frontend are NOT proved by this theorem.\n"
@@ -163,6 +169,22 @@ def generate_core_lean(core: PythonCoreStmt, source_sha256: str, status: str) ->
         "#check BoundedAuthorizationTrace.PythonCore.executes_refines_source\n"
         "#check BoundedAuthorizationTrace.PythonCore.no_unauthorized_write\n"
     )
+    if status == "safe":
+        lean_text += (
+            "\n/-- Conditional safety for every execution in the formal Python-core semantics. -/\n"
+            "theorem bounded_core_no_unauthorized_write\n"
+            "    {ctx : BoundedAuthorizationTrace.Source.Context}\n"
+            "    {flag : Bool}\n"
+            "    {trace : List BoundedAuthorizationTrace.Source.Event}\n"
+            "    {outcome : BoundedAuthorizationTrace.Source.Outcome}\n"
+            "    (unauthorized : ctx.requested ≠ ctx.authenticated)\n"
+            "    (execution : BoundedAuthorizationTrace.PythonCore.Executes\n"
+            "      ctx flag boundedPythonCore trace outcome) :\n"
+            "    BoundedAuthorizationTrace.Source.Event.protectedWrite ∉ trace := by\n"
+            "  exact BoundedAuthorizationTrace.PythonCore.no_unauthorized_write\n"
+            "    unauthorized (by decide) execution\n"
+        )
+    return lean_text
 
 
 def main(argv: list[str] | None = None) -> int:
