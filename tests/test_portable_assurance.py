@@ -222,6 +222,22 @@ def test_cli_advisory_writes_separate_unavailable_assurance_artifact(tmp_path) -
     validate_portable_assurance_review(report, evidence=evidence, evidence_bytes=raw)
     assert not report["production_reliance_authorized"]
     assert not report["typed_review_available"]
+
+    # A reviewer may recompute local report/evidence integrity independently.
+    valid = CliRunner().invoke(
+        app, ["verify-assurance-review", str(path), "--evidence", str(tmp_path / "ovk-evidence.json")]
+    )
+    assert valid.exit_code == 0, valid.output
+    assert "production reliance NOT authorized" in valid.output
+
+    altered = copy.deepcopy(report)
+    altered["production_reliance_authorized"] = True
+    path.write_text(json.dumps(altered), encoding="utf-8")
+    rejected = CliRunner().invoke(
+        app, ["verify-assurance-review", str(path), "--evidence", str(tmp_path / "ovk-evidence.json")]
+    )
+    assert rejected.exit_code == 2, rejected.output
+    assert "local integrity failure" in rejected.output
     assert path.name not in json.loads(
         (tmp_path / "ovk-artifact-manifest.json").read_text(encoding="utf-8")
     ).get("artifacts", {})
