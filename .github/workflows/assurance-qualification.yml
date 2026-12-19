@@ -21,6 +21,11 @@ on:
       - 'scripts/benchmark_pe_reuse_cost.py'
       - 'scripts/compare_pe_performance.py'
       - 'scripts/replay_transitive_cache.py'
+      - 'scripts/run_pe_source_revision_corpus.py'
+      - 'scripts/benchmark_pe_native_solver_reuse.py'
+      - 'benchmarks/pe_reuse_source_corpus/**'
+      - 'tests/test_pe_source_revision_corpus.py'
+      - 'tests/test_pe_native_solver_reuse_benchmark.py'
       - 'tests/test_protected_effect_evidence_reuse.py'
       - 'tests/test_protected_effect_evaluation.py'
       - 'ovk/core/incremental_**'
@@ -76,6 +81,26 @@ jobs:
         with:
           name: pe-reuse-cost-development
           path: .verification/pe-reuse-cost/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Evaluate frozen source-derived reuse corpus
+        run: |
+          pytest -q tests/test_pe_source_revision_corpus.py
+          python -m scripts.run_pe_source_revision_corpus \
+            --output-dir .verification/pe-source-corpus
+      - name: Measure native Z3 work suppression
+        run: |
+          pytest -q tests/test_pe_native_solver_reuse_benchmark.py
+          python -m scripts.benchmark_pe_native_solver_reuse \
+            --output-dir .verification/pe-native-solver-reuse \
+            --sizes 4 16 --repeats 3
+      - name: Upload source applicability and native-solver observations
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pe-applicability-development
+          path: |
+            .verification/pe-source-corpus/
+            .verification/pe-native-solver-reuse/
           if-no-files-found: error
           retention-days: 90
       - name: Replay historical support omissions and validate corrected mutation controls
