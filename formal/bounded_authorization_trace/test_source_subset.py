@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from source_subset import UnsupportedSource, parse_source
+from source_subset import UnsupportedSource, parse_source, read_exact_git_subject
 
 ROOT = Path(__file__).resolve().parent
 FIXTURES = ROOT / "fixtures"
@@ -115,6 +115,43 @@ class SourceSubsetTests(unittest.TestCase):
         for index, variant in enumerate(variants):
             with self.subTest(case=index), self.assertRaises(UnsupportedSource):
                 parse_source(variant)
+
+    def test_exact_git_source_identity_and_dirty_worktree_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "trusted_fragment.py"
+            path.write_bytes(SAFE)
+            commands = [
+                ("init", "-q"),
+                ("config", "user.email", "test@example.invalid"),
+                ("config", "user.name", "Formal Test"),
+                ("add", "trusted_fragment.py"),
+                ("commit", "-q", "-m", "exact source snapshot"),
+            ]
+            for args in commands:
+                completed = subprocess.run(
+                    ["git", "-C", str(root), *args],
+                    capture_output=True, text=True, timeout=15,
+                )
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+            commit = subprocess.check_output(
+                ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
+            ).strip()
+            verified, identity = read_exact_git_subject(
+                path, repo_root=root, expected_head=commit
+            )
+            self.assertEqual(verified, SAFE)
+            self.assertTrue(identity["git_subject_bound"])
+            self.assertEqual(identity["git_head_commit"], commit)
+            self.assertEqual(len(identity["git_source_blob"]), 40)
+            self.assertEqual(identity["git_source_path"], "trusted_fragment.py")
+
+            path.write_bytes(SAFE + b"\n# modified workspace material\n")
+            with self.assertRaises(UnsupportedSource):
+                read_exact_git_subject(path, repo_root=root, expected_head=commit)
+            path.write_bytes(SAFE)
+            with self.assertRaises(UnsupportedSource):
+                read_exact_git_subject(path, repo_root=root, expected_head="f" * 40)
 
     def test_output_is_a_lean_obligation_not_a_claim_of_python_soundness(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
