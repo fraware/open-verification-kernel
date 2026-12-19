@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 import fastapi
 import httpx
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
 from python_core_bridge import PythonCoreStmt, parse_python_core
@@ -34,6 +34,7 @@ def _real_fastapi_app(
     *,
     override_with_request_tenant: bool = False,
     binding_capture: dict[str, object] | None = None,
+    inherited_router_dependency: object | None = None,
 ):
     """Build real FastAPI endpoints under one independently modeled test session."""
     session: dict[str, int] = {"authenticated_tenant": 1}
@@ -61,7 +62,14 @@ def _real_fastapi_app(
             globals_, globals_,
         )
         app = FastAPI()
-        app.include_router(globals_["router"])
+        app.include_router(
+            globals_["router"],
+            dependencies=(
+                [Depends(inherited_router_dependency)]
+                if inherited_router_dependency is not None
+                else None
+            ),
+        )
         if binding_capture is not None:
             binding_capture.update({
                 "app": app,
