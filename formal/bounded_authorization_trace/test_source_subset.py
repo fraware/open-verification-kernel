@@ -116,6 +116,44 @@ class SourceSubsetTests(unittest.TestCase):
             with self.subTest(case=index), self.assertRaises(UnsupportedSource):
                 parse_source(variant)
 
+    def test_rejected_second_invocation_invalidates_prior_certificate(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "input.py"
+            lean = root / "certificate.lean"
+            report = root / "certificate.json"
+            source.write_bytes(SAFE)
+            args = [
+                sys.executable, str(ROOT / "source_subset.py"),
+                "--source", str(source),
+                "--lean-output", str(lean),
+                "--json-output", str(report),
+                "--expect", "safe",
+            ]
+            accepted = subprocess.run(args, text=True, capture_output=True, timeout=15)
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+            self.assertTrue(lean.is_file())
+            self.assertTrue(report.is_file())
+
+            # The old safe theorem must not survive the next unqualified run.
+            source.write_bytes(UNSAFE)
+            refused = subprocess.run(args, text=True, capture_output=True, timeout=15)
+            self.assertEqual(refused.returncode, 2)
+            self.assertFalse(lean.exists(), "stale safe Lean statement survived")
+            self.assertFalse(report.exists(), "stale safe report survived")
+
+            source.write_bytes(SAFE)
+            aliased = [
+                sys.executable, str(ROOT / "source_subset.py"),
+                "--source", str(source),
+                "--lean-output", str(source),
+                "--json-output", str(report),
+                "--expect", "safe",
+            ]
+            rejected_alias = subprocess.run(aliased, text=True, capture_output=True, timeout=15)
+            self.assertEqual(rejected_alias.returncode, 2)
+            self.assertEqual(source.read_bytes(), SAFE)
+
     def test_exact_git_source_identity_and_dirty_worktree_fail_closed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
