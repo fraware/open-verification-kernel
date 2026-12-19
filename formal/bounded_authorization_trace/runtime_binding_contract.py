@@ -45,6 +45,55 @@ def _handler_code_from_git(raw: bytes, *, filename: str) -> types.CodeType:
     return matches[0]
 
 
+def _effective_canonical_routes(app: Any) -> list[Any]:
+    """Traverse pinned FastAPI 0.168.3's *effective* lazy router contexts.
+
+    This runtime uses _IncludedRouter rather than eagerly copying child
+    APIRoutes into app.routes. Checking original routes alone would miss
+    inherited dependencies, prefixes or route shadows. Explicitly refuse
+    unsupported route types that collide with the canonical endpoint.
+    """
+    from fastapi.routing import APIRoute, _EffectiveRouteContext, _IncludedRouter
+
+    qualified: list[Any] = []
+    visited = 0
+
+    def walk(route: Any, *, depth: int) -> None:
+        nonlocal visited
+        visited += 1
+        if depth > 8 or visited > 256:
+            raise RuntimeBindingRefusal("lazy route graph exceeds bounded audit envelope")
+
+        if isinstance(route, _IncludedRouter):
+            for candidate in route.effective_candidates():
+                walk(candidate, depth=depth + 1)
+            for candidate in route.effective_low_priority_routes():
+                walk(candidate, depth=depth + 1)
+            return
+
+        if isinstance(route, _EffectiveRouteContext):
+            path = route.path
+            methods = route.methods
+            if path == "/protected/{requested_tenant}" and "POST" in methods:
+                _check(
+                    isinstance(route.original_route, APIRoute),
+                    "unsupported effective route shadows canonical POST endpoint",
+                )
+                qualified.append(route)
+            return
+
+        path = getattr(route, "path", None)
+        methods = getattr(route, "methods", None) or ()
+        if path == "/protected/{requested_tenant}" and "POST" in methods:
+            _check(isinstance(route, APIRoute),
+                   "unsupported direct route shadows canonical POST endpoint")
+            qualified.append(route)
+
+    for item in getattr(app, "routes", ()):
+        walk(item, depth=0)
+    return qualified
+
+
 def verify_runtime_binding(
     *,
     app: Any,
@@ -67,7 +116,6 @@ def verify_runtime_binding(
         raise RuntimeBindingRefusal("runtime qualification is pinned to CPython 3.11")
     try:
         import fastapi
-        from fastapi.routing import APIRoute
         from typing import Annotated
     except ImportError as exc:
         raise RuntimeBindingRefusal("pinned FastAPI implementation unavailable") from exc
@@ -129,20 +177,12 @@ def verify_runtime_binding(
 
     _check(getattr(app, "dependency_overrides", None) == {},
            "FastAPI dependency override map must be empty")
-    routes = [
-        route for route in getattr(app, "routes", ())
-        if isinstance(route, APIRoute)
-        and ("POST" in route.methods or route.path == "/protected/{requested_tenant}")
-    ]
-    # Other application POST routes are not forbidden: this contract is only
-    # a *local* handler scope, never a global whole-program effect census.
-    matching = [
-        route for route in routes
-        if "POST" in route.methods and route.path == "/protected/{requested_tenant}"
-    ]
+    matching = _effective_canonical_routes(app)
     _check(len(matching) == 1, "canonical POST route missing or ambiguous")
     route = matching[0]
     _check(route.methods == {"POST"}, "canonical route exposes unexpected HTTP methods")
+    _check(getattr(route, "path", None) == "/protected/{requested_tenant}",
+           "effective route prefix differs from canonical declaration")
     _check(route.endpoint is expected_handler, "FastAPI route bound to a different endpoint")
     dependant = getattr(route, "dependant", None)
     _check(dependant is not None and dependant.call is expected_handler,
