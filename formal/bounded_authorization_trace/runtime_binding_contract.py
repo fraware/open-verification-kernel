@@ -101,6 +101,8 @@ def verify_runtime_binding(
     expected_handler: Callable[..., Any],
     expected_auth_provider: Callable[..., Any],
     expected_effect: Callable[..., Any],
+    expected_auth_code_sha256: str,
+    expected_effect_code_sha256: str,
     source_path: Path,
     repo_root: Path,
     expected_head_sha: str,
@@ -146,6 +148,17 @@ def verify_runtime_binding(
            "canonical handler name was rebound after registration")
     _check(globals_.get("protected_write") is expected_effect,
            "sensitive effect target differs from independently expected implementation")
+    for label, fn, expected_digest in (
+        ("authentication provider", expected_auth_provider, expected_auth_code_sha256),
+        ("sensitive effect", expected_effect, expected_effect_code_sha256),
+    ):
+        _check(isinstance(fn, types.FunctionType),
+               f"{label} must be a directly inspected Python function")
+        _check(isinstance(expected_digest, str) and len(expected_digest) == 64,
+               f"{label} requires an independently supplied code-object SHA-256")
+        actual_digest = hashlib.sha256(marshal.dumps(fn.__code__)).hexdigest()
+        _check(actual_digest == expected_digest,
+               f"{label} code object changed relative to expected implementation")
     _check(globals_.get("require_authenticated_tenant") is expected_auth_provider,
            "imported authentication binding differs from independently expected provider")
     auth_module = sys.modules.get("reviewed_auth")
@@ -215,6 +228,8 @@ def verify_runtime_binding(
         "subject": git_subject,
         "reviewer_expected_source_sha256": expected_source_sha256,
         "runtime_handler_code_sha256": hashlib.sha256(marshal.dumps(actual_code)).hexdigest(),
+        "runtime_provider_code_sha256": expected_auth_code_sha256,
+        "runtime_sensitive_effect_code_sha256": expected_effect_code_sha256,
         "python_minor": "3.11",
         "fastapi_version": fastapi.__version__,
         "checked_obligations": [
@@ -222,6 +237,7 @@ def verify_runtime_binding(
             "source_fragment_model_safe",
             "handler_code_object_matches_exact_source",
             "direct_handler_globals_match_expected_callables",
+            "reviewer_expected_provider_and_sink_code_object_digests",
             "imported_authentication_module_export_identity",
             "no_dependency_overrides_at_inspection",
             "effective_route_override_provider_is_expected_app",
