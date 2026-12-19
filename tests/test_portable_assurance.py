@@ -238,9 +238,18 @@ def test_cli_advisory_writes_separate_unavailable_assurance_artifact(tmp_path) -
     )
     assert rejected.exit_code == 2, rejected.output
     assert "local integrity failure" in rejected.output
-    assert path.name not in json.loads(
+    entries = json.loads(
         (tmp_path / "ovk-artifact-manifest.json").read_text(encoding="utf-8")
-    ).get("artifacts", {})
+    )["artifacts"]
+    # This diagnostic has not been signed into the existing lane manifest.
+    assert all(Path(entry["path"]).name != path.name for entry in entries)
+    markdown_bytes = (tmp_path / "ovk-pr-comment.md").read_bytes()
+    assert any(
+        entry["kind"] == "markdown"
+        and entry["sha256"] == hashlib.sha256(markdown_bytes).hexdigest()
+        and entry["size_bytes"] == len(markdown_bytes)
+        for entry in entries
+    )
 
 
 def test_action_clears_and_uploads_exact_portable_artifact() -> None:
