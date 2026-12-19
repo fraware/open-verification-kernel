@@ -19,7 +19,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from transactional_effect_reference import (
-    AUDIENCE, ISSUER, MESSAGE_CONTEXT, RESOURCE,
+    MESSAGE_CONTEXT, RESOURCE,
     CapabilityRefused, ReferenceIssuer, ReferenceStore, _b64url, _json_bytes,
 )
 
