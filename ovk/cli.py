@@ -908,6 +908,99 @@ def verify_assurance_review_cmd(
         )
 
 
+def _review_hmac_key_file(path: Path) -> bytes:
+    """Load a reviewer-controlled shared secret outside the source repository."""
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("HMAC key must be a non-symlink regular file")
+    if path.resolve().is_relative_to(Path.cwd().resolve()):
+        raise ValueError("refusing HMAC key stored under the checked-out source repository")
+    size = path.stat().st_size
+    if not 32 <= size <= 4096:
+        raise ValueError("HMAC key file must contain 32–4096 bytes")
+    return path.read_bytes()
+
+
+@app.command("export-assurance-evidence")
+def export_assurance_evidence_cmd(
+    repo: str = typer.Option(..., help="Repository owner/name."),
+    base_sha: str = typer.Option(..., help="Independently selected 40-hex base commit."),
+    head_sha: str = typer.Option(..., help="Exact checked-out 40-hex target commit."),
+    signer_key_file: Path = typer.Option(..., help="Private HMAC key file outside this Git checkout."),
+    output: Path = typer.Option(
+        ..., help="Private evidence output outside this checked-out Git repository.",
+    ),
+) -> None:
+    """Export fresh-only source IR and HMAC-sealed effect records, for scoped review."""
+    from ovk.core.bounded_evidence_packet import (
+        EvidencePacketError,
+        create_bounded_evidence_packet,
+    )
+
+    try:
+        if output.is_symlink() or (output.exists() and not output.is_file()):
+            raise EvidencePacketError("refusing unsafe evidence packet output")
+        if output.resolve().is_relative_to(Path.cwd().resolve()):
+            raise EvidencePacketError("private effect evidence must be exported outside source repository")
+        output.unlink(missing_ok=True)
+        key = _review_hmac_key_file(signer_key_file)
+        packet = create_bounded_evidence_packet(
+            repository=repo,
+            base_sha=base_sha,
+            head_sha=head_sha,
+            signer_key=key,
+        )
+        write_json_file(output, packet)
+    except (OSError, ValueError, TypeError) as error:
+        typer.echo(f"OVK fresh evidence packet refused: {error}", err=True)
+        raise typer.Exit(code=2) from error
+    typer.echo(
+        "OVK fresh signed-effect packet exported for bounded model review; "
+        "HMAC is a shared-secret credential and does not provide public verification; "
+        "production reliance NOT authorized"
+    )
+
+
+@app.command("verify-assurance-evidence")
+def verify_assurance_evidence_cmd(
+    packet: Path = typer.Argument(..., help="Opt-in bounded effect-evidence packet."),
+    trusted_key_file: Path = typer.Option(..., help="Independently provisioned shared HMAC verifier key."),
+    expected_repo: str = typer.Option(..., help="Independent expected repository owner/name."),
+    expected_base: str = typer.Option(..., help="Independent expected Git base SHA40."),
+    expected_head: str = typer.Option(..., help="Independent expected Git head SHA40."),
+) -> None:
+    """Check original HMAC evidence and redo fresh source-model verification."""
+    from ovk.core.bounded_evidence_packet import (
+        EvidencePacketError,
+        verify_bounded_evidence_packet,
+    )
+
+    try:
+        if packet.is_symlink() or not packet.is_file():
+            raise EvidencePacketError("refusing missing or symlinked evidence packet")
+        if packet.stat().st_size > 8_000_000:
+            raise EvidencePacketError("bounded evidence packet exceeds the size limit")
+        trusted_key = _review_hmac_key_file(trusted_key_file)
+        payload = read_json_file(packet)
+        if not isinstance(payload, dict):
+            raise EvidencePacketError("packet must be a JSON object")
+        verdict = verify_bounded_evidence_packet(
+            payload,
+            expected_repo=expected_repo,
+            expected_base=expected_base,
+            expected_head=expected_head,
+            trusted_hmac_key=trusted_key,
+        )
+    except (OSError, ValueError, TypeError) as error:
+        typer.echo(f"OVK bounded evidence verification refused: {error}", err=True)
+        raise typer.Exit(code=2) from error
+    typer.echo(json.dumps(verdict, indent=2, sort_keys=True))
+    typer.echo(
+        "Original Protected Effect HMAC records and fresh bounded source-IR model "
+        "checked under reviewer-supplied shared secret. Source-to-model soundness, "
+        "signer authority and production reliance NOT independently established."
+    )
+
+
 @app.command("doctor")
 def doctor_cmd(
     verification_dir: Path = typer.Option(Path(".verification"), help="Verification directory to inspect."),

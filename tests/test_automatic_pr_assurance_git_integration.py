@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 from pathlib import Path
@@ -301,3 +302,94 @@ def test_run_check_builds_assurance_diff_from_exact_git_revisions(
     )
     assert wrong_expectation.exit_code == 2
     assert "expected source" in wrong_expectation.output
+
+
+    # Export an actual *fresh-only* HMAC-sealed Protected Effect evidence
+    # packet from source revisions (the shared test key is never exported).
+    from ovk.core.bundle import content_digest
+
+    key_file = tmp_path / "reviewer-key-outside-source.bin"
+    key_file.write_bytes(b"ovk-test-only-independent-32-byte-shared-root-2026")
+    packet_path = tmp_path / "bounded-proof-packet.json"
+    exported = runner.invoke(
+        app, [
+            "export-assurance-evidence",
+            "--repo", "example/consumer",
+            "--base-sha", base_sha,
+            "--head-sha", head_sha,
+            "--signer-key-file", str(key_file),
+            "--output", str(packet_path),
+        ],
+    )
+    assert exported.exit_code == 0, exported.output
+    assert packet_path.exists()
+    packet = json.loads(packet_path.read_text(encoding="utf-8"))
+    assert packet["capture"]["base_evidence"]
+    assert packet["capture"]["head_evidence"]
+    assert packet["historical_certificate_transport_qualified"] is False
+    assert packet["publicly_verifiable_signature"] is False
+
+    verify_command = [
+        "verify-assurance-evidence", str(packet_path),
+        "--trusted-key-file", str(key_file),
+        "--expected-repo", "example/consumer",
+        "--expected-base", base_sha,
+        "--expected-head", head_sha,
+    ]
+    reviewed = runner.invoke(app, verify_command)
+    assert reviewed.exit_code == 0, reviewed.output
+    assert '"original_effect_evidence_hmac_valid_under_supplied_shared_secret": true' in reviewed.output
+    assert '"fresh_exact_git_extraction_matches_original_ir": true' in reviewed.output
+    assert '"production_reliance_authorized": false' in reviewed.output
+
+    # A self-rehashed and structurally plausible forged native checker result
+    # remains unauthenticated: the original evidence HMAC is independently
+    # verified relative to a reviewer-provisioned shared secret.
+    spoofed = copy.deepcopy(packet)
+    spoofed["capture"]["head_evidence"][0]["backend_claims"][0]["status"] = "fail"
+    spoofed.pop("packet_digest")
+    spoofed["packet_digest"] = content_digest(spoofed)
+    packet_path.write_text(json.dumps(spoofed), encoding="utf-8")
+    forged_evidence = runner.invoke(app, verify_command)
+    assert forged_evidence.exit_code == 2, forged_evidence.output
+    assert "original effect evidence digest or HMAC" in forged_evidence.output
+
+    # A wrong independently supplied HMAC secret also refuses the original.
+    packet_path.write_text(json.dumps(packet), encoding="utf-8")
+    wrong_key = tmp_path / "incorrect-external-key.bin"
+    wrong_key.write_bytes(b"incorrect-reviewer-key-independent-of-source-2026")
+    rejected_key = runner.invoke(
+        app, [*verify_command[:3], str(wrong_key), *verify_command[4:]]
+    )
+    assert rejected_key.exit_code == 2
+    assert "authentication failed" in rejected_key.output
+
+
+    # A true security-scope regression must remain non-established even with
+    # completely valid original checker signatures and a fresh verifier run.
+    _git(repo, "checkout", unsafe_sha)
+    unsafe_packet = tmp_path / "bounded-unsafe-evidence-packet.json"
+    unsafe_export = runner.invoke(
+        app, [
+            "export-assurance-evidence",
+            "--repo", "example/consumer",
+            "--base-sha", head_sha,
+            "--head-sha", unsafe_sha,
+            "--signer-key-file", str(key_file),
+            "--output", str(unsafe_packet),
+        ],
+    )
+    assert unsafe_export.exit_code == 0, unsafe_export.output
+    unsafe_verify = runner.invoke(
+        app, [
+            "verify-assurance-evidence", str(unsafe_packet),
+            "--trusted-key-file", str(key_file),
+            "--expected-repo", "example/consumer",
+            "--expected-base", head_sha,
+            "--expected-head", unsafe_sha,
+        ],
+    )
+    assert unsafe_verify.exit_code == 0, unsafe_verify.output
+    unsafe_result, _ = json.JSONDecoder().raw_decode(unsafe_verify.output.lstrip())
+    assert unsafe_result["recomputed_model_guarantee_statuses"]["G-WORKSPACE-AGENT-READ"] != "established"
+    assert unsafe_result["production_reliance_authorized"] is False
