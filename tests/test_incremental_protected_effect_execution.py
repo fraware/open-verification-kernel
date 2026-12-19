@@ -515,7 +515,6 @@ def test_supplied_plan_cannot_bypass_transitive_contract_invalidation(
 ) -> None:
     """An unchanged local slice does not excuse a changed indirect contract."""
     from ovk.core.assurance_ir import ContractUse, FunctionContract
-    from ovk.core.incremental_assurance import protected_effect_semantic_digest
 
     base = _two_effect_ir(head_sha="head-a")
     base.function_contracts = [
@@ -541,10 +540,15 @@ def test_supplied_plan_cannot_bypass_transitive_contract_invalidation(
     head.subject.head_sha = "head-b"
     head.function_contracts[0].contract_id = "repo-v2"
 
-    # The direct effect slice excludes this transitive contract dependency:
-    # strict canonical impact analysis is consequently a separate obligation.
-    assert protected_effect_semantic_digest(base, "pe:refund") == (
-        protected_effect_semantic_digest(head, "pe:refund")
+    # The direct call-site metadata is unchanged. Earlier slice versions
+    # omitted the transitive dependency, whereas v3 includes it. Whether the
+    # semantic digest changes cannot establish that the caller-supplied plan
+    # was recomputed: validate that partition independently.
+    assert base.paths[0].model_dump(mode="json") == (
+        head.paths[0].model_dump(mode="json")
+    )
+    assert base.contract_uses[0].model_dump(mode="json") == (
+        head.contract_uses[0].model_dump(mode="json")
     )
     plan = plan_incremental_assurance(base, head)
     assert plan.contract_affected_effects == ["pe:refund"]

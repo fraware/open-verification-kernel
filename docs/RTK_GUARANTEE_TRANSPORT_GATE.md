@@ -169,3 +169,5 @@ both revisions. The v2 test is expected to accept a sealed PASS after changing
 the lower-level `Repository.load` contract, while v3 rejects it by semantic
 digest. This is a bounded IR-level evidence-applicability counterexample; it
 does not demonstrate a source-level authorization violation.
+
+The forged-plan regression compares unchanged direct call-site/path metadata rather than asserting an unchanged digest: the v3 transitive-closure correction now invalidates that digest. Plan-partition authentication remains a separate input boundary, and historical v1 still accepts the forged partition. Tests distinguish these two defenses rather than conflating them.
