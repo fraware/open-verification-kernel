@@ -2,7 +2,7 @@
 
 Measured outcomes from example configurations in `examples/pilot_repos/`. Metrics use `ovk check` and `ovk verify` in advisory mode.
 
-**Honesty:** in-repo pilot dogfood is **not** independent consumer validation and does not authorize `verified_source_sha` or `externally_calibrated_strict`. Live signed pin for external remotes remains `v1.2.1` until `v1.3.0-rc.1` is attributable.
+**Honesty:** in-repo pilot dogfood is **not** independent consumer validation and does not authorize `verified_source_sha` or `externally_calibrated_strict`. Historical published tag `v1.2.1` is unsigned according to GitHub's 2026-12-19 tag-object verification; it is not a qualified signed pin.
 
 ## In-repo reference pilot
 
@@ -12,7 +12,7 @@ Simulates how an external repo would consume OVK before community pilots land.
 
 **Manifest:** `examples/pilot_repos/external_oss_ci_secrets.json`
 
-**Consumer path:** local Action (`./`) with package version matching the workflow under test. Prefer mirroring `@v1.2.1` for live signed pins; bump only after an attributable RC tag.
+**Consumer path:** local Action (`./`) with package version matching the workflow under test. A historical `@v1.2.1` reference is not signed/immutable release evidence. Use an independently verified exact commit SHA for experimental consumers; publish new recommended pins only after authorized release qualification.
 
 | Metric | Target | Measured |
 |--------|--------|----------|

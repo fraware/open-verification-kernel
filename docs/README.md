@@ -1,6 +1,6 @@
 # OVK Documentation
 
-Documentation for Open Verification Kernel (**v1.3.0-rc.1** engineering candidate in this tree; signed production pin remains `v1.2.1` until attributable publication).
+Documentation for Open Verification Kernel (**v1.3.0-rc.1** engineering candidate in this tree; historical published tag `v1.2.1` is unsigned according to the 2026-12-19 GitHub readback; see release status).
 
 Use this index as the canonical entry point. Each guide covers one topic; cross-links replace duplicated content across files.
 
@@ -14,6 +14,14 @@ Use this index as the canonical entry point. Each guide covers one topic; cross-
 | **Contributing code** | [CONTRIBUTING.md](CONTRIBUTING.md) → [ARCHITECTURE.md](ARCHITECTURE.md) → [ADAPTER_CONTRACT.md](ADAPTER_CONTRACT.md) |
 | **Maintainers** | [CURRENT_RELEASE_STATUS.md](CURRENT_RELEASE_STATUS.md) → [RELEASE.md](RELEASE.md) → `ovk release-preflight` (release readiness checks) |
 | **Spec / security review** | [SYSTEM_SPEC.md](SYSTEM_SPEC.md) → [FORMAL_SPEC.md](FORMAL_SPEC.md) → [THREAT_MODEL.md](THREAT_MODEL.md) → [DEEP_AUDIT_2026-07-23_R2.md](DEEP_AUDIT_2026-07-23_R2.md) |
+
+## Strategic direction
+
+| Document | Purpose |
+|---|---|
+| [NORTH_STAR_AND_PRODUCT_MANDATE.md](NORTH_STAR_AND_PRODUCT_MANDATE.md) | Mission, verified-commitment semantics, product thesis and nonclaims |
+| [EXECUTION_PROGRAM_2026-12_TO_2027-03.md](EXECUTION_PROGRAM_2026-12_TO_2027-03.md) | 90-day product, science and integrity milestones |
+| [INDEPENDENT_EVALUATION_PROTOCOL.md](INDEPENDENT_EVALUATION_PROTOCOL.md) | Prospective external validation, eligibility and metrics |
 
 ## Start here
 
