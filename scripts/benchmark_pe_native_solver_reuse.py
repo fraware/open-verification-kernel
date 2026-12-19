@@ -18,6 +18,10 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ovk.adapters.z3.resource_binding import (
+    RESOURCE_BINDING_CHECKER_ID,
+    RESOURCE_BINDING_CHECKER_VERSION,
+)
 from ovk.compilers.authorization.material_loader import AuthMaterials
 from ovk.compilers.authorization.protected_effect_fastapi import (
     FastApiProtectedEffectExtractor,
@@ -142,8 +146,8 @@ class NativeZ3BindingEvaluator:
         solver.add(encode(left) != encode(right))
         result = solver.check()
         checker = {
-            "checker_id": "ovk.resource_binding.native_benchmark.v1",
-            "checker_version": "0.1.0",
+            "checker_id": RESOURCE_BINDING_CHECKER_ID,
+            "checker_version": RESOURCE_BINDING_CHECKER_VERSION,
             "engine": "z3",
             "tool_version": self.tool_version,
         }
