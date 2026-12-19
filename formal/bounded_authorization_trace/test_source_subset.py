@@ -39,11 +39,14 @@ def _reference_runtime(data: bytes, requested: int, authenticated: int, flag: bo
 
     module = types.ModuleType("fastapi")
     module.APIRouter = StubRouter
+    module.Depends = lambda provider: provider
+    reviewed_auth = types.ModuleType("reviewed_auth")
+    reviewed_auth.require_authenticated_tenant = lambda: authenticated
     env = {"protected_write": lambda tenant: sink_events.append(tenant)}
-    with patch.dict(sys.modules, {"fastapi": module}):
+    with patch.dict(sys.modules, {"fastapi": module, "reviewed_auth": reviewed_auth}):
         exec(compile(data, "<trusted-fixture>", "exec"), env, env)
         try:
-            env["handle"](requested, authenticated, flag)
+            env["handle"](requested, flag, authenticated)
             exited = "returned"
         except PermissionError:
             exited = "denied"
@@ -94,6 +97,12 @@ class SourceSubsetTests(unittest.TestCase):
             SAFE.replace(b"@router.post(", b"@other_router.post("),
             SAFE.replace(b"@router.post(", b"@router.get("),
             SAFE.replace(b"authenticated_tenant: int", b"authenticated_tenant: object"),
+            SAFE.replace(b"authenticated_tenant: int = Depends(require_authenticated_tenant)",
+                         b"authenticated_tenant: int"),
+            SAFE.replace(b"Depends(require_authenticated_tenant)",
+                         b"Depends(lambda: 0)"),
+            SAFE.replace(b"from reviewed_auth import require_authenticated_tenant",
+                         b"from untrusted_auth import require_authenticated_tenant"),
             SAFE.replace(b"feature_flag: bool", b"feature_flag: object"),
             SAFE.replace(b"from fastapi import APIRouter",
                          b"from fastapi import APIRouter\nPermissionError = Exception"),
