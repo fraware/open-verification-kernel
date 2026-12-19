@@ -581,6 +581,7 @@ def build_automatic_pull_request_assurance(
         [str],
         ProtectedEffectRuntimeFingerprint | None,
     ] | None = None,
+    fresh_evidence_capture: Callable[[dict[str, Any]], None] | None = None,
 ) -> AutomaticPullRequestAssuranceResult:
     """Produce source-derived three-diff review under trusted base semantics."""
 
@@ -798,6 +799,33 @@ def build_automatic_pull_request_assurance(
             + "\n"
             + _render_profile_governance(profile_context)
         )
+        if fresh_evidence_capture is not None:
+            # This is an explicitly requested local export of the actual
+            # checker inputs and sealed records. Reused evidence requires a
+            # distinct historical certificate oracle; refuse to export it as
+            # if it were a freshly executed verification.
+            if use_cache or base_execution.reused_effects or head_execution.reused_effects:
+                raise ValueError("fresh evidence export requires cache-disabled execution")
+            fresh_evidence_capture(
+                {
+                    "base_ir": base_ir.model_dump(mode="json"),
+                    "head_ir": head_ir.model_dump(mode="json"),
+                    "governing_guarantees": [
+                        item.model_dump(mode="json") for item in specs
+                    ],
+                    "base_evidence": [
+                        item.model_dump(mode="json") for item in base_execution.evidence
+                    ],
+                    "head_evidence": [
+                        item.model_dump(mode="json") for item in head_execution.evidence
+                    ],
+                    "base_snapshot": base_snapshot.model_dump(mode="json"),
+                    "head_snapshot": head_snapshot.model_dump(mode="json"),
+                    "policy_digest": policy_digest,
+                    "guarantee_manifest_digest": governance.active_manifest.manifest_digest,
+                    "protected_effect_profile_digest": profile.profile_digest,
+                }
+            )
         return AutomaticPullRequestAssuranceResult(
             status="complete",
             review=review,
