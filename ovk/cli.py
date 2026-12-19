@@ -834,6 +834,46 @@ def check(
         raise typer.Exit(code=exit_code_for_decision_state(decision_state))
 
 
+@app.command("verify-assurance-review")
+def verify_assurance_review_cmd(
+    report: Path = typer.Argument(..., help="Portable source-derived assurance report JSON."),
+    evidence: Path = typer.Option(..., help="Exact locally retained ovk-evidence.json file."),
+) -> None:
+    """Check local review/evidence consistency, not authorization or proof soundness."""
+    from ovk.core.portable_assurance import (
+        PortableAssuranceError,
+        validate_portable_assurance_review,
+    )
+
+    try:
+        if report.is_symlink() or evidence.is_symlink():
+            raise PortableAssuranceError("refusing symlinked review or evidence input")
+        raw_evidence = evidence.read_bytes()
+        payload = read_json_file(report)
+        evidence_payload = json.loads(raw_evidence)
+        if not isinstance(payload, dict) or not isinstance(evidence_payload, dict):
+            raise PortableAssuranceError("review and evidence must be JSON objects")
+        validate_portable_assurance_review(
+            payload,
+            evidence=evidence_payload,
+            evidence_bytes=raw_evidence,
+        )
+    except (OSError, ValueError, TypeError) as error:
+        typer.echo(
+            f"OVK portable assurance local integrity failure: {error}",
+            err=True,
+        )
+        raise typer.Exit(code=2) from error
+
+    count = len(payload["guarantees"])
+    typer.echo(
+        f"OVK portable assurance local integrity OK; "
+        f"{count} governed model states; "
+        "source-model correspondence and signing authority NOT independently checked; "
+        "production reliance NOT authorized"
+    )
+
+
 @app.command("doctor")
 def doctor_cmd(
     verification_dir: Path = typer.Option(Path(".verification"), help="Verification directory to inspect."),
