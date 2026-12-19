@@ -42,6 +42,10 @@ from ovk.core.sprint1_runner import (
     write_sprint1_outputs,
 )
 from ovk.core.check import load_diff_or_changed_files, run_check
+from ovk.core.portable_assurance import (
+    build_portable_assurance_review,
+    validate_portable_assurance_review,
+)
 from ovk.core.context import build_repository_context
 from ovk.core.counterexample_translator import repair_hint_for_counterexample, write_generated_tests
 from ovk.core.doctor import run_doctor
@@ -779,7 +783,18 @@ def check(
         preserve_explicit_subject=source_binding is not None,
         use_cache=not no_cache,
     )
+    # Durable guarantee review is a separate, non-authoritative projection.
+    # It must never be smuggled into the signed lane-evidence manifest as proof.
+    if output_dir.is_symlink():
+        raise typer.BadParameter("refusing symlinked check output directory")
     output_dir.mkdir(parents=True, exist_ok=True)
+    assurance_path = output_dir / "ovk-assurance-review.json"
+    if assurance_path.is_symlink() or (
+        assurance_path.exists() and not assurance_path.is_file()
+    ):
+        raise typer.BadParameter("refusing unsafe portable assurance output")
+    # Do not let a previous successful report survive a failed invocation.
+    assurance_path.unlink(missing_ok=True)
     paths = StandardOutputPaths(
         evidence=output_dir / "ovk-evidence.json",
         markdown=output_dir / "ovk-pr-comment.md",
@@ -788,6 +803,20 @@ def check(
         quality_report=output_dir / "ovk-evidence-quality.json",
     )
     write_standard_run_outputs(result.bundle, paths)
+    raw_evidence = paths.evidence.read_bytes()
+    receipt = read_json_file(source_binding) if source_binding is not None else None
+    assurance = build_portable_assurance_review(
+        plan=result.plan,
+        evidence=result.bundle.model_dump(mode="json"),
+        evidence_bytes=raw_evidence,
+        source_receipt=receipt,
+    )
+    validate_portable_assurance_review(
+        assurance,
+        evidence=result.bundle.model_dump(mode="json"),
+        evidence_bytes=raw_evidence,
+    )
+    write_json_file(assurance_path, assurance)
     record_run(result.bundle.model_dump(mode="json"))
     recommendation = str(result.bundle.decision.get("merge_recommendation", "require_human_review"))
     decision_state = _bundle_decision_state(result.bundle)
