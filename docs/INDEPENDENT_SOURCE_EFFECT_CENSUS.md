@@ -16,10 +16,10 @@ The reviewer supplies exact Git base/head commit identities independently, and t
 3. Reads and parses exact Git blob bytes; limits the census to 500 Python files and 8 MB (larger source sets remain unqualified).
 4. Enumerates direct `ast.Call` occurrences whose callee is syntactically identical to a declared sink name, including calls inside unexpected files.
 5. Rejects ambiguous same-line occurrences, non-call references/aliases to declared sinks, dynamic dispatch constructs, non-route placement, syntax failures, and unsupported route shapes as unresolved.
-6. Compares every observed `(path, line, effect_name)` occurrence with the source origin of the corresponding modeled Protected Effect.
+6. Compares every observed `(path, line, effect_name)` occurrence with the source origin of the corresponding modeled Protected Effect, then checks the exact literal route method/path against the IR's associated entrypoint.
 7. Runs the census independently against both base and head IR, and refuses the opt-in original-evidence packet verification when either is anything other than `matched`.
 
-A match establishes only a **literal configured-sink occurrence census** relative to an authenticated Git tree and a base-governed profile. It does not establish that the configured sink list is complete, that imports/aliases/dynamic dispatch cannot invoke additional operations, that all framework routes behave as modeled, that a dependency is effective, or that a machine claim matches human requirements.
+A match establishes only a **literal configured-sink occurrence and route-attribution census** relative to the independently selected Git tree and a base-governed profile; GitHub event provenance is not independently authenticated here. It does not establish that the configured sink list is complete, that imports/aliases/dynamic dispatch cannot invoke additional operations, that all framework routes behave as modeled, that a dependency is effective, or that a machine claim matches human requirements.
 
 ## Failure classes
 
@@ -28,6 +28,7 @@ A match establishes only a **literal configured-sink occurrence census** relativ
 | One directly called configured sink represented once in the IR with matching path, source line and effect name | `matched` | Syntax-level configured-call census satisfied |
 | New configured sink in an unmodeled Python file | `mismatch` | Source effect omitted |
 | IR effect lacking a corresponding direct source call | `mismatch` | Model assertion not explained by this bounded syntax |
+| Source route method/path differs from its modeled entrypoint, even when the sink call's source line is unchanged | `unresolved` | Route correspondence not established |
 | `getattr`, `eval`, aliases, unsupported placement, parse failure, ambiguous duplicate source line | `unresolved` or `mismatch` | No claim of complete correspondence |
 | Empty profile/source universe or no qualified source calls | `unresolved` or `no_governed_calls` | No positive security result |
 
