@@ -146,3 +146,21 @@ know or attest whether a trusted kernel check was executed. The Lean-generated
 claim concerns the translated model, not an unrestricted Python program. A
 later independent program/source refinement theorem is essential before any
 application-wide formal safety claim.
+
+## Python-core refinement and nonnegative HTTP tenant domain
+
+The latest research fragment adds a distinct Lean PythonCore statement language,
+a universally quantified forward simulation into Source.Stmt for unauthorized
+contexts, and an exact-Git AST frontend that emits proof obligations for the
+richer statement structure. The safe fixture additionally produces a specific
+Lean theorem that all executions in the defined PythonCore semantics exclude
+unauthorized protected-write events. Unsafe fixtures produce positive mayEmit
+results, not a safety theorem.
+
+The requested path tenant is explicitly declared using the exact syntax
+Annotated[int, Path(ge=0)]. The source recognizer refuses missing or altered
+numeric bounds, and pinned FastAPI tests check negative path values are
+rejected before effect execution. The imported Depends authentication provider
+must independently produce an exact nonnegative trusted tenant. Both that
+provider's implementation and actual CPython/FastAPI-to-PythonCore refinement
+remain unproved. See PYTHON_CORE_REFINEMENT.md and issue #239.

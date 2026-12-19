@@ -88,6 +88,34 @@ def _call(node: ast.AST, name: str, argument: str | None = None) -> bool:
     return len(node.args) == 1 and _name(node.args[0], argument)
 
 
+def _bounded_tenant_annotation(node: ast.AST) -> bool:
+    """Admit only Annotated[int, Path(ge=0)] for HTTP path tenant inputs.
+
+    This proves the literal validator syntax was declared, not that an external
+    FastAPI installation executes its validation correctly. Runtime checks and
+    a separately qualified dependency binding are still necessary.
+    """
+    if not (
+        isinstance(node, ast.Subscript)
+        and _name(node.value, "Annotated")
+        and isinstance(node.slice, ast.Tuple)
+        and len(node.slice.elts) == 2
+        and _name(node.slice.elts[0], "int")
+    ):
+        return False
+    contract = node.slice.elts[1]
+    return (
+        isinstance(contract, ast.Call)
+        and _name(contract.func, "Path")
+        and not contract.args
+        and len(contract.keywords) == 1
+        and contract.keywords[0].arg == "ge"
+        and isinstance(contract.keywords[0].value, ast.Constant)
+        and type(contract.keywords[0].value.value) is int
+        and contract.keywords[0].value.value == 0
+    )
+
+
 def _guard(node: ast.If) -> bool:
     test = node.test
     if not (
@@ -153,12 +181,17 @@ def _function_shape(node: ast.AST) -> ast.FunctionDef:
     ):
         raise UnsupportedSource("handler signature is outside the trusted fragment")
     expected = (
-        ("requested_tenant", "int"),
+        ("requested_tenant", "nonnegative_path_int"),
         ("feature_flag", "bool"),
         ("authenticated_tenant", "int"),
     )
     if any(
-        item.arg != name or not _name(item.annotation, annotation)
+        item.arg != name
+        or (
+            not _bounded_tenant_annotation(item.annotation)
+            if annotation == "nonnegative_path_int"
+            else not _name(item.annotation, annotation)
+        )
         or item.type_comment is not None
         for item, (name, annotation) in zip(args.args, expected, strict=True)
     ):
@@ -196,14 +229,22 @@ def parse_source(data: bytes) -> tuple[Stmt, dict[str, str]]:
         raise UnsupportedSource("source does not parse as UTF-8 Python 3.11 syntax") from exc
     if len(list(ast.walk(tree))) > MAX_STATEMENTS:
         raise UnsupportedSource("source AST exceeds the bounded node budget")
-    if len(tree.body) != 4:
-        raise UnsupportedSource("module must contain exact FastAPI and reviewed-auth imports, router and handler")
-    imported, auth_import, initialized, declared = tree.body
+    if len(tree.body) != 5:
+        raise UnsupportedSource("module must contain exact type, FastAPI, reviewed-auth imports, router and handler")
+    type_import, imported, auth_import, initialized, declared = tree.body
+    if not (
+        isinstance(type_import, ast.ImportFrom)
+        and type_import.module == "typing" and type_import.level == 0
+        and len(type_import.names) == 1
+        and type_import.names[0].name == "Annotated"
+        and type_import.names[0].asname is None
+    ):
+        raise UnsupportedSource("missing exact Annotated type contract import")
     if not (
         isinstance(imported, ast.ImportFrom)
         and imported.module == "fastapi" and imported.level == 0
-        and len(imported.names) == 2
-        and [item.name for item in imported.names] == ["APIRouter", "Depends"]
+        and len(imported.names) == 3
+        and [item.name for item in imported.names] == ["APIRouter", "Depends", "Path"]
         and all(item.asname is None for item in imported.names)
     ):
         raise UnsupportedSource("module import is not the reviewed FastAPI constructor")
@@ -373,6 +414,8 @@ def main(argv: list[str] | None = None) -> int:
             **identity,
             **git_identity,
             "python_ast_feature_version": "3.11",
+            "nonnegative_path_constraint_syntax_checked": True,
+            "nonnegative_path_validation_runtime_machine_proved": False,
             "source_model": stmt.as_json(),
             "model_predicted_status": observed,
             "lean_claim_source_model_only": True,

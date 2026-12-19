@@ -40,6 +40,7 @@ def _reference_runtime(data: bytes, requested: int, authenticated: int, flag: bo
     module = types.ModuleType("fastapi")
     module.APIRouter = StubRouter
     module.Depends = lambda provider: provider
+    module.Path = lambda **kwargs: ("trusted-path-metadata", tuple(sorted(kwargs.items())))
     reviewed_auth = types.ModuleType("reviewed_auth")
     reviewed_auth.require_authenticated_tenant = lambda: authenticated
     env = {"protected_write": lambda tenant: sink_events.append(tenant)}
@@ -97,6 +98,11 @@ class SourceSubsetTests(unittest.TestCase):
             SAFE.replace(b"@router.post(", b"@other_router.post("),
             SAFE.replace(b"@router.post(", b"@router.get("),
             SAFE.replace(b"authenticated_tenant: int", b"authenticated_tenant: object"),
+            SAFE.replace(b"Annotated[int, Path(ge=0)]", b"int"),
+            SAFE.replace(b"Path(ge=0)", b"Path(ge=-1)"),
+            SAFE.replace(b"Path(ge=0)", b"Path(gt=-1)"),
+            SAFE.replace(b"Path(ge=0)", b"Path(ge=False)"),
+            SAFE.replace(b"from typing import Annotated", b"from typing import Any"),
             SAFE.replace(b"authenticated_tenant: int = Depends(require_authenticated_tenant)",
                          b"authenticated_tenant: int"),
             SAFE.replace(b"Depends(require_authenticated_tenant)",

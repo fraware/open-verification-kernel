@@ -19,6 +19,7 @@ import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from python_core_bridge import PythonCoreStmt, parse_python_core
 from source_subset import parse_source
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -28,7 +29,7 @@ BRANCH = (FIXTURES / "unsafe_branch.py").read_bytes()
 
 
 @contextmanager
-def _real_fastapi_app(source: bytes):
+def _real_fastapi_app(source: bytes, *, override_with_request_tenant: bool = False):
     """Build real FastAPI endpoints under one independently modeled test session."""
     session: dict[str, int] = {"authenticated_tenant": 1}
     observed_writes: list[int] = []
@@ -50,8 +51,60 @@ def _real_fastapi_app(source: bytes):
         exec(compile(source, "<pinned-review-fixture>", "exec"), globals_, globals_)
         app = FastAPI()
         app.include_router(globals_["router"])
+        if override_with_request_tenant:
+            # Deliberately adversarial provider: it accepts the user-supplied
+            # authenticated_tenant parameter and defeats the intended server
+            # trust boundary. This must NEVER qualify a production provider.
+            def request_controlled_provider(authenticated_tenant: int) -> int:
+                return authenticated_tenant
+
+            app.dependency_overrides[reviewed_tenant_dependency] = (
+                request_controlled_provider
+            )
         with TestClient(app, raise_server_exceptions=False) as client:
             yield client, session, observed_writes
+
+
+def _independent_core_execution(
+    cmd: PythonCoreStmt, *, requested: int, authenticated: int, flag: bool
+) -> tuple[list[int], str]:
+    """Reference event semantics implemented independently of the Lean proof.
+
+    This Python test oracle is not trusted proof code. It supplies empirical
+    differential controls against the actual pinned FastAPI/CPython execution.
+    """
+    if cmd.tag == "noop":
+        return [], "returned"
+    if cmd.tag == "raisePermission":
+        return [], "denied"
+    if cmd.tag == "protectedCall":
+        return [requested], "returned"
+    if cmd.tag == "ifTenantMismatch":
+        if requested != authenticated:
+            return _independent_core_execution(
+                cmd.children[0], requested=requested, authenticated=authenticated,
+                flag=flag,
+            )
+        return [], "returned"
+    if cmd.tag == "ifFeature":
+        selected = cmd.children[0] if flag else cmd.children[1]
+        return _independent_core_execution(
+            selected, requested=requested, authenticated=authenticated,
+            flag=flag,
+        )
+    if cmd.tag == "seq":
+        first_events, first_outcome = _independent_core_execution(
+            cmd.children[0], requested=requested, authenticated=authenticated,
+            flag=flag,
+        )
+        if first_outcome == "denied":
+            return first_events, "denied"
+        second_events, second_outcome = _independent_core_execution(
+            cmd.children[1], requested=requested, authenticated=authenticated,
+            flag=flag,
+        )
+        return first_events + second_events, second_outcome
+    raise AssertionError(f"unmodeled source-core node: {cmd.tag}")
 
 
 class ActualFastAPIDependencyTests(unittest.TestCase):
@@ -91,6 +144,11 @@ class ActualFastAPIDependencyTests(unittest.TestCase):
             invalid = client.post("/protected/not-an-integer", params={"feature_flag": "false"})
             self.assertEqual(invalid.status_code, 422)
             self.assertEqual(writes, before)
+            # Nat is the actual Lean domain; the accepted source must enforce
+            # this boundary at the HTTP validation stage, not only annotate it.
+            negative = client.post("/protected/-1", params={"feature_flag": "false"})
+            self.assertEqual(negative.status_code, 422)
+            self.assertEqual(writes, before)
 
     def test_effect_before_denial_is_detected_by_model_and_real_server(self) -> None:
         stmt, _ = parse_source(UNSAFE)
@@ -111,6 +169,59 @@ class ActualFastAPIDependencyTests(unittest.TestCase):
             unchecked = client.post("/protected/2", params={"feature_flag": "false"})
             self.assertEqual(unchecked.status_code, 200)
             self.assertEqual(writes, [2])
+
+    def test_unreviewed_provider_breaks_the_source_level_security_premise(self) -> None:
+        """A syntactically valid Depends provider can be malicious."""
+        stmt, _ = parse_python_core(SAFE)
+        self.assertFalse(stmt.as_prior_source().abstract_result()[1])
+        with _real_fastapi_app(
+            SAFE, override_with_request_tenant=True
+        ) as (client, session, writes):
+            self.assertEqual(session["authenticated_tenant"], 1)
+            forged = client.post(
+                "/protected/2",
+                params={"feature_flag": "false", "authenticated_tenant": "2"},
+            )
+            self.assertEqual(forged.status_code, 200)
+            self.assertEqual(writes, [2])
+            self.assertEqual(session["authenticated_tenant"], 1)
+
+    def test_independent_python_core_trace_matches_real_fastapi_outcomes(self) -> None:
+        """Adversarially compare event *order* and denial, not only write existence."""
+        for label, source in (
+            ("checked", SAFE),
+            ("effect_before_denial", UNSAFE),
+            ("conditional_bypass", BRANCH),
+        ):
+            core, _ = parse_python_core(source)
+            with self.subTest(program=label), _real_fastapi_app(source) as (
+                client, session, writes
+            ):
+                for authenticated in (0, 1, 2):
+                    for requested in (0, 1, 2):
+                        for flag in (False, True):
+                            session["authenticated_tenant"] = authenticated
+                            before = len(writes)
+                            expected_events, expected_outcome = _independent_core_execution(
+                                core,
+                                requested=requested,
+                                authenticated=authenticated,
+                                flag=flag,
+                            )
+                            response = client.post(
+                                f"/protected/{requested}",
+                                params={"feature_flag": str(flag).lower()},
+                            )
+                            events = writes[before:]
+                            self.assertEqual(
+                                events, expected_events,
+                                (label, requested, authenticated, flag, "event mismatch"),
+                            )
+                            self.assertEqual(
+                                response.status_code == 200,
+                                expected_outcome == "returned",
+                                (label, requested, authenticated, flag, "exit mismatch"),
+                            )
 
     def test_full_small_domain_against_conservative_model_status(self) -> None:
         for label, source in (
