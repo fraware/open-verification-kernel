@@ -63,7 +63,20 @@ Assurance IR correspondence and production relying authorization.
 
 The CI also generates obligations for an effect-before-denial fixture and an
 unsafe feature branch, each with a positive mayEmit result. All three are
-checked by Lean, not just printed.
+checked by Lean, not just printed. For the admitted safe term, the generated
+Lean file additionally proves a universally quantified theorem excluding
+protected-write events in every unauthorized PythonCore execution. Unsafe
+terms receive no such safety theorem.
+
+The supported source now requires a concrete HTTP domain check:
+requested_tenant: Annotated[int, Path(ge=0)] using exact import syntax.
+The AST checker refuses a plain int annotation, changed lower bounds, or a
+different Path validation predicate. The pinned real FastAPI runtime tests
+also check that a negative tenant path is rejected with HTTP 422 before
+any protected effect. This narrows the mismatch with the Lean Nat domain;
+it is an empirical framework validation, not a proof of all deployment
+parsing behavior. Authenticated tenant identity remains the responsibility
+of an independently qualified imported dependency.
 
 ## Empirical differential controls
 
