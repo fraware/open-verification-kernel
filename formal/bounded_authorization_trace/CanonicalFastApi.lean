@@ -1,3 +1,5 @@
+import BoundedAuthorizationTrace
+
 /-!
 # Canonical Lean-owned FastAPI source generation
 
@@ -16,8 +18,6 @@ validation of those assumptions, not a formal CPython semantics theorem.
 The only source claim this module issues is for a canonical safe model, with
 no unrestricted production certification authority.
 -/
-
-import BoundedAuthorizationTrace
 
 namespace BoundedAuthorizationTrace.CanonicalFastApi
 
