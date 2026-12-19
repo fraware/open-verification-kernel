@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m unittest -v test_source_subset test_real_fastapi_runtime
+          python -m unittest -v test_source_subset test_real_fastapi_runtime test_python_core_bridge
 
   independent-lean-source-model:
     name: Generate and kernel-check Git-bound source-model certificates
@@ -81,6 +81,34 @@ jobs:
           lake env lean "$tmp/SafeCertificate.lean"
           lake env lean "$tmp/UnsafeCertificate.lean"
           lake env lean "$tmp/BranchCertificate.lean"
+          # Lean independently checks preservation of the more concrete
+          # Python statement constructors before abstract lowering.
+          python python_core_bridge.py --source fixtures/safe_handler.py \
+            --lean-output "$tmp/PythonCoreSafe.lean" \
+            --json-output "$tmp/core-safe.json" \
+            --repo-root "$root" --git-head "$sha" --expect safe
+          python python_core_bridge.py --source fixtures/unsafe_handler.py \
+            --lean-output "$tmp/PythonCoreUnsafe.lean" \
+            --json-output "$tmp/core-unsafe.json" \
+            --repo-root "$root" --git-head "$sha" --expect potential_effect
+          python python_core_bridge.py --source fixtures/unsafe_branch.py \
+            --lean-output "$tmp/PythonCoreBranch.lean" \
+            --json-output "$tmp/core-branch.json" \
+            --repo-root "$root" --git-head "$sha" --expect potential_effect
+          lake env lean "$tmp/PythonCoreSafe.lean"
+          lake env lean "$tmp/PythonCoreUnsafe.lean"
+          lake env lean "$tmp/PythonCoreBranch.lean"
+          python - "$tmp/core-safe.json" "$sha" <<'PY'
+          import json, sys
+          report=json.load(open(sys.argv[1], encoding="utf-8"))
+          assert report["git_subject_bound"] is True
+          assert report["git_head_commit"] == sys.argv[2]
+          assert report["python_ast_frontend_machine_proved"] is False
+          assert report["concrete_cpython_execution_machine_proved"] is False
+          assert report["imported_authentication_provider_proved"] is False
+          assert report["current_ovk_assurance_ir_correspondence_proved"] is False
+          assert report["production_reliance_authorized"] is False
+          PY
           python - "$tmp/safe.json" "$sha" <<'PY'
           import json, sys
           report=json.load(open(sys.argv[1], encoding="utf-8"))
