@@ -914,10 +914,10 @@ def _review_hmac_key_file(path: Path) -> bytes:
         raise ValueError("HMAC key must be a non-symlink regular file")
     if path.resolve().is_relative_to(Path.cwd().resolve()):
         raise ValueError("refusing HMAC key stored under the checked-out source repository")
-    key = path.read_bytes()
-    if len(key) < 32:
-        raise ValueError("HMAC key must have at least 32 bytes")
-    return key
+    size = path.stat().st_size
+    if not 32 <= size <= 4096:
+        raise ValueError("HMAC key file must contain 32–4096 bytes")
+    return path.read_bytes()
 
 
 @app.command("export-assurance-evidence")
@@ -975,6 +975,8 @@ def verify_assurance_evidence_cmd(
     try:
         if packet.is_symlink() or not packet.is_file():
             raise EvidencePacketError("refusing missing or symlinked evidence packet")
+        if packet.stat().st_size > 8_000_000:
+            raise EvidencePacketError("bounded evidence packet exceeds the size limit")
         trusted_key = _review_hmac_key_file(trusted_key_file)
         payload = read_json_file(packet)
         if not isinstance(payload, dict):
