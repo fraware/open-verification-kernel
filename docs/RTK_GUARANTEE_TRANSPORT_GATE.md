@@ -134,3 +134,17 @@ The evaluator now compiles only requested effect obligations, preserving exact f
 The paired optimization workflow retains the original v1 historical mutation baseline (3d36022), the support-v2 corrected baseline (a391956), and the current exact optimized head separately. Four identical mutation regressions are replayed against the historical code, where failure must specifically demonstrate stale PASS, and against current code, where the tests must pass. ABBA execution blocks on one runner compare 40 matched trials per version at 16/32 effects; require identical IR identities, statuses, reuse sets and actual fresh evaluator requests. Profile both implementations separately with cProfile; do not compare instrumented times as ordinary latency.
 
 Historical replay refinement: three mutation controls actually returned stale PASS; interpretation compatibility was independently refused by the existing runtime checker policy. Its regression checks that v2 also detects the semantic change, preserving that refusal. Do not count it as a fourth stale PASS or enable reuse of this engine as an experimental convenience.
+
+## Caller-supplied plan integrity
+
+The executor and standalone selective evaluator validate caller-supplied
+re-verification plans against a fresh canonical semantic partition, including
+the transitive contract-impact graph. Matching base/head IR digests alone
+authenticate neither effect sets nor reason codes. The standalone selective
+evaluator now explicitly takes the base IR as a required keyword argument.
+Automatic execution plans are already constructed internally and are not
+recomputed redundantly. This change is an in-process caller-input boundary;
+it does not authenticate the provenance of the supplied IR or governing source.
+A paired regression holds the local semantic slice constant while an indirect
+repository contract changes, demonstrating why merely validating cache
+signatures and direct semantic slices does not justify skipping re-verification.

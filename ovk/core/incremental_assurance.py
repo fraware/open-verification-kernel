@@ -304,9 +304,39 @@ def plan_incremental_assurance(
 
 
 
+def validate_incremental_assurance_plan(
+    base: AssuranceIR,
+    head: AssuranceIR,
+    plan: IncrementalAssurancePlan,
+) -> None:
+    """Reject caller-supplied partitions inconsistent with the exact IR pair.
+
+    Revision digests bind the subjects but do not authenticate the planner's
+    changed-effect sets or transitive contract-closure analysis. Recompute the
+    entire canonical plan before permitting a supplied plan to skip execution.
+    The Assurance IR inputs themselves remain within the caller's trust domain.
+    """
+    if plan.base_assurance_ir_digest != base.assurance_ir_digest:
+        raise ValueError(
+            "incremental assurance plan base digest does not match supplied base Assurance IR"
+        )
+    if plan.head_assurance_ir_digest != head.assurance_ir_digest:
+        raise ValueError(
+            "incremental assurance plan head digest does not match supplied head Assurance IR"
+        )
+    expected = plan_incremental_assurance(base, head)
+    if plan.model_dump(mode="json") != expected.model_dump(mode="json"):
+        raise ValueError(
+            "incremental assurance plan partition does not match canonical "
+            "semantic and transitive contract impact for supplied IR pair"
+        )
+
+
 def evaluate_incremental_reverification(
     head: AssuranceIR,
     plan: IncrementalAssurancePlan,
+    *,
+    base: AssuranceIR,
 ):
     """Evaluate only effects selected by a plan bound to this exact head IR.
 
@@ -314,10 +344,9 @@ def evaluate_incremental_reverification(
     load or bless cached evidence for semantic_reuse_candidates.
     """
 
-    if head.assurance_ir_digest != plan.head_assurance_ir_digest:
-        raise ValueError(
-            "incremental assurance plan head digest does not match supplied Assurance IR"
-        )
+    # The base is required here: a head digest alone cannot establish that the
+    # caller's plan reflects changed dependencies in the predecessor.
+    validate_incremental_assurance_plan(base, head, plan)
 
     # Local import avoids coupling contract-impact construction to solver modules.
     from ovk.core.protected_effect_evaluation import evaluate_protected_effect_integrity

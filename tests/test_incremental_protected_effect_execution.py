@@ -508,3 +508,93 @@ def test_stale_precomputed_plan_is_rejected(tmp_path: Path) -> None:
             plan=plan,
             signing_key=TEST_KEY,
         )
+
+
+def test_supplied_plan_cannot_bypass_transitive_contract_invalidation(
+    tmp_path: Path,
+) -> None:
+    """An unchanged local slice does not excuse a changed indirect contract."""
+    from ovk.core.assurance_ir import ContractUse, FunctionContract
+    from ovk.core.incremental_assurance import protected_effect_semantic_digest
+
+    base = _two_effect_ir(head_sha="head-a")
+    base.function_contracts = [
+        FunctionContract(
+            contract_id="repo-v1", qualified_name="Repository.load",
+            origin=_origin("repository.py"),
+        ),
+        FunctionContract(
+            contract_id="service-v1", qualified_name="Service.refund",
+            derivation="composed", depends_on=["Repository.load"],
+            origin=_origin("service.py"),
+        ),
+    ]
+    base.contract_uses = [
+        ContractUse(
+            use_id="use:refund", contract_id="service-v1",
+            qualified_name="Service.refund", resource_id="r:invoice",
+            origin=_origin("billing.py"),
+        ),
+    ]
+    base.paths[0].contract_use_ids = ["use:refund"]
+    head = deepcopy(base)
+    head.subject.head_sha = "head-b"
+    head.function_contracts[0].contract_id = "repo-v2"
+
+    # The direct effect slice excludes this transitive contract dependency:
+    # strict canonical impact analysis is consequently a separate obligation.
+    assert protected_effect_semantic_digest(base, "pe:refund") == (
+        protected_effect_semantic_digest(head, "pe:refund")
+    )
+    plan = plan_incremental_assurance(base, head)
+    assert plan.contract_affected_effects == ["pe:refund"]
+    assert plan.reverify_effects == ["pe:refund"]
+
+    cache = ProtectedEffectEvidenceCache(HardenedResultCache(tmp_path))
+    _seed_cache(cache, base)
+    fabricated = plan.model_copy(deep=True)
+    fabricated.reverify_effects = []
+    fabricated.semantic_reuse_candidates = ["pe:delete", "pe:refund"]
+    fabricated.contract_affected_effects = []
+    fabricated.reverify_reasons = {}
+    assert fabricated.base_assurance_ir_digest == base.assurance_ir_digest
+    assert fabricated.head_assurance_ir_digest == head.assurance_ir_digest
+
+    # Before canonical validation, the executor accepted this plan and reused
+    # both sealed PASS records. Neither a matching SHA nor a sealed cache hit
+    # proves the transitive dependency analysis was performed.
+    with pytest.raises(ValueError, match="partition does not match canonical"):
+        execute_incremental_protected_effect_assurance(
+            base, head, policy_digest="policy-a",
+            runtime_fingerprint_provider=_provider, evidence_cache=cache,
+            plan=fabricated, signature_key=TEST_KEY, signing_key=TEST_KEY,
+        )
+
+    honest = execute_incremental_protected_effect_assurance(
+        base, head, policy_digest="policy-a",
+        runtime_fingerprint_provider=_provider, evidence_cache=cache,
+        plan=plan, signature_key=TEST_KEY, signing_key=TEST_KEY,
+    )
+    assert honest.fresh_effects == ["pe:refund"]
+    assert honest.reused_effects == ["pe:delete"]
+
+
+@pytest.mark.parametrize("part", ["reverify_effects", "semantic_reuse_candidates", "contract_impact"])
+def test_supplied_plan_rejects_all_partition_mutations(
+    tmp_path: Path, part: str,
+) -> None:
+    base = _two_effect_ir(head_sha="head-a")
+    head = _two_effect_ir(head_sha="head-b")
+    plan = plan_incremental_assurance(base, head)
+    forged = plan.model_copy(deep=True)
+    if part == "contract_impact":
+        forged.contract_impact.base.affected_contracts.append("invented")
+    else:
+        getattr(forged, part).append("pe:invented")
+    with pytest.raises(ValueError, match="partition does not match canonical"):
+        execute_incremental_protected_effect_assurance(
+            base, head, policy_digest="policy-a",
+            runtime_fingerprint_provider=_provider,
+            evidence_cache=ProtectedEffectEvidenceCache(HardenedResultCache(tmp_path)),
+            plan=forged, signing_key=TEST_KEY,
+        )

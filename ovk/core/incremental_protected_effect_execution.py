@@ -17,6 +17,7 @@ from ovk.core.assurance_ir import AssuranceIR
 from ovk.core.incremental_assurance import (
     IncrementalAssurancePlan,
     plan_incremental_assurance,
+    validate_incremental_assurance_plan,
 )
 from ovk.core.models import VerificationEvidence
 from ovk.core.protected_effect_evaluation import (
@@ -53,21 +54,6 @@ class IncrementalProtectedEffectExecution(BaseModel):
     cache_store_failures: dict[str, str] = Field(default_factory=dict)
     cache_store_skipped: dict[str, str] = Field(default_factory=dict)
 
-
-def _validate_plan(
-    *,
-    base: AssuranceIR,
-    head: AssuranceIR,
-    plan: IncrementalAssurancePlan,
-) -> None:
-    if plan.base_assurance_ir_digest != base.assurance_ir_digest:
-        raise ValueError(
-            "incremental assurance plan base digest does not match supplied base Assurance IR"
-        )
-    if plan.head_assurance_ir_digest != head.assurance_ir_digest:
-        raise ValueError(
-            "incremental assurance plan head digest does not match supplied head Assurance IR"
-        )
 
 
 def _runtime_for(
@@ -165,8 +151,11 @@ def execute_incremental_protected_effect_assurance(
     if not policy_digest:
         raise ValueError("policy_digest must be non-empty")
 
-    resolved_plan = plan or plan_incremental_assurance(base, head)
-    _validate_plan(base=base, head=head, plan=resolved_plan)
+    if plan is None:
+        resolved_plan = plan_incremental_assurance(base, head)
+    else:
+        validate_incremental_assurance_plan(base, head, plan)
+        resolved_plan = plan
 
     cache = evidence_cache
     effective_reuse_policy = reuse_policy or ProtectedEffectReusePolicy()
