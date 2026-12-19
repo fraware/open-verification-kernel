@@ -48,7 +48,13 @@ def _real_fastapi_app(source: bytes, *, override_with_request_tenant: bool = Fal
     }
 
     with patch.dict(sys.modules, {"reviewed_auth": auth_module}):
-        exec(compile(source, "<pinned-review-fixture>", "exec"), globals_, globals_)
+        exec(
+            compile(
+                source, "<pinned-review-fixture>", "exec",
+                dont_inherit=True, optimize=0,
+            ),
+            globals_, globals_,
+        )
         app = FastAPI()
         app.include_router(globals_["router"])
         if override_with_request_tenant:
