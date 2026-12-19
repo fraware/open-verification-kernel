@@ -1,0 +1,8 @@
+from fastapi import APIRouter
+router = APIRouter()
+
+@router.post("/protected/{requested_tenant}")
+def handle(requested_tenant: int, authenticated_tenant: int, feature_flag: bool):
+    protected_write(requested_tenant)
+    if requested_tenant != authenticated_tenant:
+        raise PermissionError()
