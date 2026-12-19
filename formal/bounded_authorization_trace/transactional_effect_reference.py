@@ -223,9 +223,11 @@ class RegistryAdministrator(_SQLiteAccess):
         self.database.parent.mkdir(parents=True, exist_ok=True)
         conn = self._open()
         try:
-            self._transaction(conn)
+            # sqlite3.executescript commits an existing transaction first.
+            # Put BEGIN/COMMIT *inside* the script so schema setup is atomic.
             conn.executescript(
                 """
+                BEGIN IMMEDIATE;
                 CREATE TABLE issuer_keys (
                     kid TEXT PRIMARY KEY NOT NULL,
                     public_key BLOB NOT NULL,
@@ -241,9 +243,12 @@ class RegistryAdministrator(_SQLiteAccess):
                     jti TEXT NOT NULL UNIQUE,
                     applied_at INTEGER NOT NULL
                 );
+                COMMIT;
                 """
             )
-            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
         finally:
             conn.close()
 
