@@ -29,7 +29,12 @@ BRANCH = (FIXTURES / "unsafe_branch.py").read_bytes()
 
 
 @contextmanager
-def _real_fastapi_app(source: bytes, *, override_with_request_tenant: bool = False):
+def _real_fastapi_app(
+    source: bytes,
+    *,
+    override_with_request_tenant: bool = False,
+    binding_capture: dict[str, object] | None = None,
+):
     """Build real FastAPI endpoints under one independently modeled test session."""
     session: dict[str, int] = {"authenticated_tenant": 1}
     observed_writes: list[int] = []
@@ -57,6 +62,14 @@ def _real_fastapi_app(source: bytes, *, override_with_request_tenant: bool = Fal
         )
         app = FastAPI()
         app.include_router(globals_["router"])
+        if binding_capture is not None:
+            binding_capture.update({
+                "app": app,
+                "source_module_globals": globals_,
+                "expected_handler": globals_["handle"],
+                "expected_auth_provider": reviewed_tenant_dependency,
+                "expected_effect": globals_["protected_write"],
+            })
         if override_with_request_tenant:
             # Deliberately adversarial provider: it accepts the user-supplied
             # authenticated_tenant parameter and defeats the intended server
