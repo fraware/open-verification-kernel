@@ -20,7 +20,10 @@ producer report.
 
 The reviewer supplies exact Git HEAD, source file, repository root, an
 independently expected canonical source SHA-256, expected authentication and
-sensitive-effect function objects, and a live application/handler identity.
+sensitive-effect function objects, separately pinned SHA-256 digests of those
+objects' Python code objects, and a live application/handler identity. These
+expected values require authentication outside the process under review;
+the test fixture snapshots them at construction only for adversarial tests.
 
 The verifier binds the source bytes to the checked-out Git object, independently
 reparses the supported safe Python AST, and recompiles the exact source with
@@ -40,7 +43,10 @@ Pinned actual FastAPI/HTTPX runtime tests use ephemeral genuine Git repositories
 and deliberately perturb:
 - the expected Git SHA and canonical source digest, and the workspace bytes;
 - the sensitive-effect global and PermissionError lookup;
-- the imported authentication provider and FastAPI dependency overrides;
+- the imported authentication provider and FastAPI dependency overrides,
+  including the effective route's own provider object and the module export;
+- in-place mutation of the authentication provider's or sensitive sink's
+  code object while their Python function identities stay unchanged;
 - the registered route endpoint and the handler code object;
 - global bindings after a previous successful inspection.
 
@@ -48,6 +54,11 @@ Every case is refused on reinspection. The first snapshot expressly reports
 that it is not valid after runtime mutation.
 
 ## Boundaries
+
+An independently pinned code-object hash still does not authenticate any
+mutable closure state, global dictionary, external service configuration,
+provider secret, or future function replacement. Python marshal identity is
+versioned interpreter metadata, not a proof of semantic correctness.
 
 A successful report means only that, at that instant, source and the actual
 runtime route/bytecode/bindings are consistent under these local checks.
