@@ -66,8 +66,8 @@ def _name(node: ast.AST) -> str | None:
     return None
 
 
-def _direct_route(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    """Recognize only a top-level literal FastAPI route decorator."""
+def _literal_route(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str | None:
+    """Recognize only one literal FastAPI-style route, excluding wrapper claims."""
     matches = [
         decorator
         for decorator in node.decorator_list
@@ -79,7 +79,10 @@ def _direct_route(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
         and isinstance(decorator.args[0], ast.Constant)
         and isinstance(decorator.args[0].value, str)
     ]
-    return len(matches) == 1 and len(node.decorator_list) == 1
+    if len(matches) != 1 or len(node.decorator_list) != 1:
+        return None
+    decorator = matches[0]
+    return f"{decorator.func.attr.upper()} {decorator.args[0].value}"
 
 
 def _path_line_effect(path: str, line: int, effect: str) -> str:
@@ -107,7 +110,9 @@ def compare_configured_effect_census(
                                   ("missing_configured_sink_semantics",), len(source_files))
 
     observed: Counter[str] = Counter()
+    observed_routes: dict[str, set[str]] = {}
     modeled: Counter[str] = Counter()
+    modeled_routes: dict[str, set[str]] = {}
     reasons: set[str] = set()
     parsed_count = 0
 
@@ -150,8 +155,17 @@ def compare_configured_effect_census(
                         reasons.add(f"sink_outside_route:{path}:{node.lineno}")
                     else:
                         outer = parents.get(id(nearest))
-                        if not isinstance(outer, ast.Module) or not _direct_route(nearest):
+                        if not isinstance(outer, ast.Module):
                             reasons.add(f"sink_outside_literal_route:{path}:{node.lineno}")
+                        else:
+                            route = _literal_route(nearest)
+                            if route is None:
+                                reasons.add(f"sink_outside_literal_route:{path}:{node.lineno}")
+                            else:
+                                occurrence = _path_line_effect(
+                                    path, node.lineno, sink_effects[callee]
+                                )
+                                observed_routes.setdefault(occurrence, set()).add(route)
                     observed[_path_line_effect(path, node.lineno, sink_effects[callee])] += 1
 
             if isinstance(node, (ast.Name, ast.Attribute)):
@@ -176,7 +190,16 @@ def compare_configured_effect_census(
         if name is None or span is None or span.start_line is None:
             reasons.add(f"unbound_ir_effect:{effect.protected_effect_id}")
             continue
-        modeled[_path_line_effect(origin.path, span.start_line, name)] += 1
+        occurrence = _path_line_effect(origin.path, span.start_line, name)
+        modeled[occurrence] += 1
+        modeled_routes.setdefault(occurrence, set()).update(
+            path.entrypoint
+            for path in ir.paths
+            if effect.protected_effect_id in path.protected_effect_ids
+        )
+    for occurrence, routes in observed_routes.items():
+        if occurrence in modeled and not routes.issubset(modeled_routes.get(occurrence, set())):
+            reasons.add(f"source_route_not_represented_in_ir:{occurrence}")
     # Syntactically identical multiple calls on one source line cannot be
     # disambiguated by this deliberately small reference scanner.
     for occurrences in (observed, modeled):
