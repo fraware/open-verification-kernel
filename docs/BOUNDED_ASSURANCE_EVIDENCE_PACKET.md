@@ -30,13 +30,13 @@ ovk export-assurance-evidence \
   --base-sha FULL_40_HEX_BASE_COMMIT \
   --head-sha FULL_40_HEX_TARGET_COMMIT \
   --signer-key-file /secure/path/issuer-shared-key.bin \
-  --output ./private-ovk-review/evidence-packet.json
+  --output /secure/private-ovk-review/evidence-packet.json
 ```
 
 **Reviewer (separate checkout and separately provisioned identical key):**
 
 ```bash
-ovk verify-assurance-evidence ./private-ovk-review/evidence-packet.json \
+ovk verify-assurance-evidence /secure/private-ovk-review/evidence-packet.json \
   --trusted-key-file /secure/path/approved-shared-key.bin \
   --expected-repo your-org/your-repo \
   --expected-base FULL_40_HEX_BASE_COMMIT \
@@ -57,7 +57,7 @@ It does **not** establish unconditional security of arbitrary Python, completene
 
 HMAC is a **symmetric** primitive. A recipient holding the shared key can also forge messages under that key. Consequently, this workflow provides *shared-secret authentication* and local reproduction; it is **not publicly verifiable non-repudiation**. A future independent external certificate standard should use qualified asymmetric attestations or an independently governed transparency/issuer mechanism, with formally scoped semantics and revocation policy.
 
-The packet itself can contain sensitive code-derived resource names, policy facts, source paths and traces. It is intentionally excluded from the composite Action's default artifact upload. Share only following code-owner authorization and appropriate redaction and retention policies.
+The packet itself can contain sensitive code-derived resource names, policy facts, source paths and traces. The exporter requires an explicit output path outside the checked-out Git repository and does not add the packet to the composite Action's default artifact upload. Share only following code-owner authorization and appropriate redaction and retention policies.
 
 ## Verification levels
 
