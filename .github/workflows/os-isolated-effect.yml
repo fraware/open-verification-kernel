@@ -13,13 +13,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: os-reference-effect-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: os-reference-effect-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   unprivileged-dispatch:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
       - name: Checkout exact tested repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
