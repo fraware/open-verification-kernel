@@ -115,6 +115,10 @@ def build_bwrap_argv(
     for root in ("/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc"):
         if Path(root).exists():
             argv.extend(["--ro-bind", root, root])
+    # Mask the home directory first. A later tmpfs would hide checkouts
+    # under ~/work and the evaluator payload inside the checkout.
+    home = Path.home()
+    argv.extend(["--tmpfs", str(home)])
     python_root = Path(sys.prefix)
     if python_root.exists() and str(python_root) not in {"/usr", "/"}:
         argv.extend(["--ro-bind", str(python_root), str(python_root)])
@@ -127,8 +131,6 @@ def build_bwrap_argv(
         resolved = extra.resolve()
         if resolved.exists() and resolved != cwd_resolved:
             argv.extend(["--ro-bind", str(resolved), str(resolved)])
-    home = Path.home()
-    argv.extend(["--tmpfs", str(home)])
     if DOCKER_SOCKET.exists():
         argv.extend(["--tmpfs", str(DOCKER_SOCKET.parent)])
     git_dir = cwd_resolved / ".git"

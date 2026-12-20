@@ -92,14 +92,16 @@ def test_policy_changes_selected_backend_execution() -> None:
 
 
 def test_enforced_authorization_emits_v2_preview_fields(monkeypatch) -> None:
-    original = BackendControlPlane.execute
+    from ovk.core.sandbox_worker import SandboxedBackendWorker
 
-    def traced(self, *args, **kwargs):
-        record = original(self, *args, **kwargs)
-        print(type(self.worker).__name__, record)
-        return record
+    original = SandboxedBackendWorker.run_with_budget
 
-    monkeypatch.setattr(BackendControlPlane, 'execute', traced)
+    def trace(self, *args, **kwargs):
+        result = original(self, *args, **kwargs)
+        print(result.stderr)
+        return result
+
+    monkeypatch.setattr(SandboxedBackendWorker, "run_with_budget", trace)
     data = json.loads(Path("examples/auth_regression/input_admin_bypass.json").read_text(encoding="utf-8"))
     evidence_items = execute_obligations(
         [{"lane": "authorization", "input": data, "intent_id": "no-admin-route-bypass"}],
@@ -110,7 +112,6 @@ def test_enforced_authorization_emits_v2_preview_fields(monkeypatch) -> None:
         policy=_auth_policy(prefer_deterministic=True),
     )
     evidence = evidence_items[0]
-    print(evidence.decision)
     assert evidence.routing_enforced is True
     assert evidence.schema_version == "ovk.evidence.v3"
     assert evidence.obligation_id
