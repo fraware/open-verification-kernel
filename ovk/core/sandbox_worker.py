@@ -115,22 +115,26 @@ def build_bwrap_argv(
     for root in ("/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc"):
         if Path(root).exists():
             argv.extend(["--ro-bind", root, root])
-    # Mask the home directory first. A later tmpfs would hide checkouts
-    # under ~/work and the evaluator payload inside the checkout.
-    home = Path.home()
-    argv.extend(["--tmpfs", str(home)])
     python_root = Path(sys.prefix)
     if python_root.exists() and str(python_root) not in {"/usr", "/"}:
         argv.extend(["--ro-bind", str(python_root), str(python_root)])
     if Path("/dev/null").exists():
         argv.extend(["--dev-bind", "/dev/null", "/dev/null"])
     argv.extend(["--tmpfs", "/tmp", "--dir", str(scratch_resolved)])
+    # A tmpfs mounted over HOME after the checkout would also hide the
+    # evaluator payload in ~/work. Re-expose only that checkout, never HOME.
+    home = Path.home().resolve()
+    nested_checkout = home in cwd_resolved.parents
+    if nested_checkout:
+        argv.extend(["--tmpfs", str(home)])
     bind_flag = "--bind" if allow_repository_write else "--ro-bind"
     argv.extend([bind_flag, str(cwd_resolved), str(cwd_resolved)])
     for extra in extra_ro_binds:
         resolved = extra.resolve()
         if resolved.exists() and resolved != cwd_resolved:
             argv.extend(["--ro-bind", str(resolved), str(resolved)])
+    if not nested_checkout:
+        argv.extend(["--tmpfs", str(home)])
     if DOCKER_SOCKET.exists():
         argv.extend(["--tmpfs", str(DOCKER_SOCKET.parent)])
     git_dir = cwd_resolved / ".git"

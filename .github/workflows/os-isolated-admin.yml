@@ -3,6 +3,7 @@ name: Authenticated Isolated Effect Administration
 on:
   pull_request:
     paths:
+      - "formal/bounded_authorization_trace/*deployment*.py"
       - "formal/bounded_authorization_trace/authenticated_admin_control.py"
       - "formal/bounded_authorization_trace/test_authenticated_admin_control.py"
       - "formal/bounded_authorization_trace/isolated_effect_worker.py"
@@ -28,6 +29,7 @@ jobs:
       - name: Checkout pinned head
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: CPython 3.11
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
@@ -41,15 +43,22 @@ jobs:
           python -m pip install "cryptography==51.0.1" "ruff==0.14.10"
           python -m pip freeze --all
           ruff check --select E4,E7,E9,F \
+            deployment_fixture.py test_deployment_fixture.py \
             authenticated_admin_control.py test_authenticated_admin_control.py \
             isolated_effect_worker.py test_isolated_admin_client.py
-          python -m unittest -v test_authenticated_admin_control.py
-      - name: Execute three-UID live administrative revocation and write race
+          python -m unittest -v test_authenticated_admin_control.py test_deployment_fixture.py
+      - name: Execute separately provisioned live administrative revocation and write race
         working-directory: formal/bounded_authorization_trace
         shell: bash
         run: |
           set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
           py="$(command -v python)"
+          commit="$(git rev-parse HEAD)"
+          test "$commit" = "${{ github.event.pull_request.head.sha || github.sha }}"
+          for user in ovkapp ovkissuer ovkrelease ovkauthority; do
+            sudo -n useradd --system --user-group --no-create-home "$user"
+          done
           test "$(id -u)" -ne 0
           id nobody
           id daemon
@@ -59,12 +68,14 @@ jobs:
           root="$(mktemp -d /tmp/ovk-admin-isolation.XXXXXXXX)"
           chmod 0755 "$root"
           mkdir -m 0755 "$root/code"
-          cp transactional_effect_reference.py authenticated_admin_control.py \
+          cp deployment_fixture.py transactional_effect_reference.py authenticated_admin_control.py \
             isolated_effect_worker.py test_isolated_effect_client.py \
             test_isolated_admin_client.py "$root/code/"
           sudo -n install -d -o nobody -g nogroup -m 0700 "$root/private"
           sudo -n install -d -o nobody -g nogroup -m 0755 "$root/socket"
           sudo -n install -d -o daemon -g daemon -m 0700 "$root/admin"
+          sudo -n install -d -o ovkissuer -g ovkissuer -m 0700 "$root/issuer"
+          sudo -n install -d -o ovkapp -g ovkapp -m 0700 "$root/app"
           worker_pid=""
           cleanup() {
             if [ -n "$worker_pid" ]; then
@@ -74,45 +85,50 @@ jobs:
           }
           trap cleanup EXIT
 
-          "$py" "$root/code/test_isolated_admin_client.py" prepare-issuer --out "$root"
-          sudo -n -u daemon "$py" "$root/code/test_isolated_admin_client.py" \
-            prepare-admin --out "$root/admin"
-          issuer_pub="$(cat "$root/public-key.hex")"
-          admin_pub="$(sudo -n -u daemon cat "$root/admin/public-key.hex")"
-
+          for source in "$root/code/"*.py; do
+            git show "$commit:formal/bounded_authorization_trace/$(basename "$source")" | cmp - "$source"
+          done
           sudo -n chown root:root "$root"
-          sudo -n chmod 0755 "$root"
           sudo -n chown -R root:root "$root/code"
-          sudo -n chmod 0755 "$root/code"
+          sudo -n chmod 0555 "$root/code"
           sudo -n chmod 0444 "$root/code/"*.py
-          sudo -n chown root:root "$root/public-key.hex" "$root/rotated-public-key.hex"
-          sudo -n chmod 0444 "$root/public-key.hex" "$root/rotated-public-key.hex"
-
-          # The ordinary application cannot read the administrator's raw key.
-          "$py" - "$root/admin" <<'PY'
+          client="$root/code/test_isolated_admin_client.py"
+          sudo -n -u ovkissuer "$py" -B "$client" prepare-issuer --out "$root/issuer"
+          sudo -n -u daemon "$py" -B "$client" prepare-admin --out "$root/admin"
+          sudo -n install -m 0400 -o ovkapp "$root/issuer/bearer-admin-test.json" "$root/app/"
+          sudo -n install -m 0444 "$root/issuer/public-key.hex" "$root/"
+          sudo -n install -m 0444 "$root/issuer/rotated-public-key.hex" "$root/"
+          sudo -n install -m 0444 "$root/admin/public-key.hex" "$root/administrator.hex"
+          sudo -n -u ovkapp "$py" -I - "$root" <<'PY'
           from pathlib import Path
           import sys
-          try:
-              (Path(sys.argv[1]) / "secret.raw").read_bytes()
-          except PermissionError:
-              pass
-          else:
-              raise AssertionError("application UID could read admin signing key")
+          root = Path(sys.argv[1])
+          for rel in ("admin/secret.raw", "issuer/bearer-admin-test.json"):
+              try:
+                  (root / rel).read_bytes()
+              except PermissionError:
+                  continue
+              raise AssertionError(rel)
+          for rel in ("administrator.hex", "public-key.hex", "code/isolated_effect_worker.py"):
+              try:
+                  (root / rel).open("ab").close()
+              except PermissionError:
+                  continue
+              raise AssertionError(rel)
           PY
 
-          sudo -n -u nobody "$py" -u "$root/code/isolated_effect_worker.py" \
-            --db "$root/private/protected.sqlite3" \
-            --socket "$root/socket/effects.sock" \
-            --public-key-hex "$issuer_pub" --key-id isolated-test-key \
-            --client-uid "$(id -u)" --max-requests 14 \
-            --admin-socket "$root/socket/admin.sock" \
-            --admin-public-key-hex "$admin_pub" \
-            --admin-uid "$(id -u daemon)" --max-admin-requests 14 &
+          launch=("$py" -I -B "$root/code/deployment_fixture.py")
+          context=("$commit" "$(id -u ovkapp)" "$(id -u daemon)" "$(id -u nobody)")
+          release="$(sudo -n -u ovkrelease "${launch[@]}" release "${context[@]}")"
+          authority="$(sudo -n -u ovkauthority "${launch[@]}" authority "${context[@]}")"
+          read -r rp rs <<< "$release"
+          read -r ap asig <<< "$authority"
+          sudo -n -u nobody "${launch[@]}" launch "${context[@]}" "$rp" "$ap" "$rs" "$asig" &
           worker_pid=$!
 
           app() {
-            "$py" "$root/code/test_isolated_admin_client.py" effect \
-              --out "$root" --socket "$root/socket/effects.sock" \
+            sudo -n -u ovkapp "$py" -B "$client" effect \
+              --out "$root/app" --socket "$root/socket/effects.sock" \
               --name "$1" --expect "$2"
           }
           administer() {
@@ -156,7 +172,7 @@ jobs:
           administer 11 deactivate isolated-test-key allow
           app deactivated deny
           administer 11 deactivate isolated-test-key deny
-          "$py" "$root/code/test_isolated_admin_client.py" app-attack \
+          sudo -n -u ovkapp "$py" -B "$client" app-attack \
             --socket "$root/socket/admin.sock"
 
           administer 12 install rotated-test-key allow \
@@ -218,7 +234,7 @@ jobs:
           )
           print(
               "SUCCESS: serialized actual SQLite revoke/effect events, "
-              f"eight concurrent pairs, {winning_races} write-first races, "
+              f"eight staggered pairs, {winning_races} write-first races, "
               f"{len(effects)} protected persisted rows."
           )
           PY

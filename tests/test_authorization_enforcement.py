@@ -91,17 +91,7 @@ def test_policy_changes_selected_backend_execution() -> None:
         assert not z3_routing.selected or z3_routing.selected[0].backend != "authorization-deterministic"
 
 
-def test_enforced_authorization_emits_v2_preview_fields(monkeypatch) -> None:
-    from ovk.core.sandbox_worker import SandboxedBackendWorker
-
-    original = SandboxedBackendWorker.run_with_budget
-
-    def trace(self, *args, **kwargs):
-        result = original(self, *args, **kwargs)
-        print(result.stderr)
-        return result
-
-    monkeypatch.setattr(SandboxedBackendWorker, "run_with_budget", trace)
+def test_enforced_authorization_emits_v2_preview_fields() -> None:
     data = json.loads(Path("examples/auth_regression/input_admin_bypass.json").read_text(encoding="utf-8"))
     evidence_items = execute_obligations(
         [{"lane": "authorization", "input": data, "intent_id": "no-admin-route-bypass"}],
