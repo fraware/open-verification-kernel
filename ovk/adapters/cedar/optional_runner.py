@@ -21,6 +21,8 @@ def probe_cedar_binary(
         return {
             "status": "unknown",
             "reason": "cedar binary not found",
+            "binary_present": False,
+            "probe_type": "version",
             "used_native_binary": False,
         }
 
@@ -38,6 +40,8 @@ def probe_cedar_binary(
         return {
             "status": "unknown",
             "reason": "cedar execution timed out",
+            "binary_present": True,
+            "probe_type": "version",
             "used_native_binary": False,
         }
 
@@ -45,6 +49,8 @@ def probe_cedar_binary(
         return {
             "status": "error",
             "reason": result.stderr.strip() or "cedar worker rejected execution",
+            "binary_present": True,
+            "probe_type": "version",
             "used_native_binary": False,
         }
 
@@ -52,12 +58,25 @@ def probe_cedar_binary(
         return {
             "status": "error",
             "reason": result.stderr.strip() or "cedar --version failed",
+            "binary_present": True,
+            "probe_type": "version",
             "used_native_binary": False,
         }
 
+    version = result.stdout.strip()
+    if result.stdout_truncated or not version:
+        return {
+            "status": "error",
+            "reason": "cedar --version returned incomplete output",
+            "binary_present": True,
+            "probe_type": "version",
+            "used_native_binary": False,
+        }
     return {
         "status": "pass",
-        "reason": result.stdout.strip() or "cedar binary responsive",
+        "reason": version,
+        "binary_present": True,
+        "probe_type": "version",
         "used_native_binary": True,
-        "version": result.stdout.strip(),
+        "version": version,
     }
