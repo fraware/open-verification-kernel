@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import hashlib
-import stat
+import os
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from experiments.rtk import native_lean_replay_v2 as replay
 from experiments.rtk.native_lean_replay_v2 import replay_proof_term
 
 
@@ -18,14 +20,33 @@ FIXTURES = (
 )
 
 
-def _mock_checker(tmp_path: Path) -> Path:
+@pytest.fixture(autouse=True)
+def _launch_python_checker(monkeypatch, tmp_path: Path):
+    """Run only the synthetic checker through Python, without shell or shebang lookup."""
+    from types import SimpleNamespace
+
+    def run(argv, **kwargs):
+        if argv[0] == str(tmp_path / "fake_lean"):
+            argv = [sys.executable, "-I", *argv]
+            if os.name == "nt":
+                kwargs["env"]["SystemRoot"] = os.environ["SystemRoot"]
+        return subprocess.run(argv, **kwargs)
+
+    # Scope the launcher to this adapter. Missing executable tests still use
+    # their original argv and the real subprocess error path.
+    monkeypatch.setattr(replay, "subprocess", SimpleNamespace(
+        run=run, TimeoutExpired=subprocess.TimeoutExpired
+    ))
+
+
+def _mock_checker(tmp_path: Path, *, version: str = "4.14.0") -> Path:
     """Simulated command-line checker for adapter plumbing only."""
     path = tmp_path / "fake_lean"
     path.write_text(
         "#!" + sys.executable + "\n"
         "import pathlib,sys\n"
         "if '--version' in sys.argv:\n"
-        " print('Lean (version 4.14.0, test, commit synthetic, Release)')\n"
+        f" print('Lean (version {version}, test, commit synthetic, Release)')\n"
         " sys.exit(0)\n"
         "text=pathlib.Path(sys.argv[1]).read_text()\n"
         "if '0 + n = n' in text and 'Eq.refl n' in text:\n"
@@ -36,12 +57,6 @@ def _mock_checker(tmp_path: Path) -> Path:
         " sys.exit(1)\n"
         "sys.exit(0)\n"
     )
-    if sys.platform == "win32":
-        # CreateProcess cannot launch a Python script by its shebang.
-        launcher = tmp_path / "fake_lean.cmd"
-        launcher.write_text(f'@"{sys.executable}" "{path}" %*\n', encoding="utf-8")
-        return launcher
-    path.chmod(path.stat().st_mode | stat.S_IXUSR)
     return path
 
 
@@ -101,10 +116,7 @@ def test_disallow_sorry_even_with_mock_native_success(tmp_path: Path):
 
 
 def test_checker_wrong_version_is_undetermined(tmp_path: Path):
-    checker = _mock_checker(tmp_path)
-    checker.write_text(checker.read_text().replace(
-        "Lean (version 4.14.0", "Lean (version 4.99.0"
-    ))
+    checker = _mock_checker(tmp_path, version="4.99.0")
     result = _check(checker, changed=True)
     assert result["historical_evidence_applicability"] == "UNDETERMINED"
     assert result["source_native_acceptance"] == "UNKNOWN"
