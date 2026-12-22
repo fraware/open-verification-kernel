@@ -19,7 +19,12 @@ def _assert_backend(backend: str) -> None:
             f"runtime={result.runtime_status}, oracle={result.oracle_status}"
             + (f", detail={result.detail}" if getattr(result, "detail", None) else "")
         )
-        if result.binary_present and backend in TIER1_NATIVE_EXECUTION_BACKENDS:
+        if backend == "cedar":
+            assert result.binary_present, "Cedar CLI absent"
+            assert result.version_probe_passed is True, result.detail
+            assert not result.used_native_binary, "Cedar version check must not imply policy execution"
+        if backend in TIER1_NATIVE_EXECUTION_BACKENDS:
+            assert result.binary_present, f"required binary {result.binary_name} is absent"
             assert result.used_native_binary, f"{backend} detected {result.binary_name} but did not report native use"
 
 

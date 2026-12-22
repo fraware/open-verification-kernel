@@ -7,6 +7,9 @@ on:
       - 'ovk/**'
       - 'adapters/**'
       - 'scripts/ci/install_backend.sh'
+      - 'scripts/ci/run_native_cases.py'
+      - 'tests/test_native_qualification_gate.py'
+      - 'tests/native_ci.py'
       - 'tests/test_cedar_native_integration.py'
       - 'tests/test_native_backends.py'
       - '.github/workflows/native-backends-tier1b.yml'
@@ -15,6 +18,9 @@ on:
       - 'ovk/**'
       - 'adapters/**'
       - 'scripts/ci/install_backend.sh'
+      - 'scripts/ci/run_native_cases.py'
+      - 'tests/test_native_qualification_gate.py'
+      - 'tests/native_ci.py'
       - 'tests/test_cedar_native_integration.py'
       - 'tests/test_native_backends.py'
       - '.github/workflows/native-backends-tier1b.yml'
@@ -42,9 +48,5 @@ jobs:
         run: bash scripts/ci/install_backend.sh cedar
       - name: Install package
         run: pip install -e '.[dev]'
-      - name: Run Cedar native backend probe
-        run: pytest tests/test_native_backends.py -m native_backend -v -k cedar
-        env:
-          OVK_NATIVE_BACKEND: cedar
-      - name: Run Cedar integration tests
-        run: pytest tests/test_cedar_native_integration.py -v
+      - name: Require native probe and integration cases
+        run: python -m scripts.ci.run_native_cases cedar

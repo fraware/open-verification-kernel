@@ -1,0 +1,99 @@
+name: Lean-owned Canonical FastAPI Source Qualification
+
+on:
+  pull_request:
+    paths:
+      - "formal/bounded_authorization_trace/**"
+      - ".github/workflows/canonical-fastapi-source.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canonical-fastapi-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-by-construction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Checkout the exact source revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install Python 3.11 for independent source admission
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - name: Install patched Lean and build both formal libraries
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee
+        with:
+          lake-package-directory: formal/bounded_authorization_trace
+          build: "true"
+          test: "false"
+          lint: "false"
+      - name: Regenerate exact source from Lean and compare with Git blobs
+        working-directory: formal/bounded_authorization_trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat lean-toolchain)" = "leanprover/lean4:v4.35.0"
+          lean --version
+          root="$(git rev-parse --show-toplevel)"
+          expected_head="$(git rev-parse HEAD)"
+          tmp="$RUNNER_TEMP/canonical-fastapi"
+          mkdir -p "$tmp"
+          for entry in "safe:safe_handler.py" "unsafe:unsafe_handler.py" "branch:unsafe_branch.py"; do
+            case_name="$(printf '%s' "$entry" | cut -d: -f1)"
+            fixture_name="$(printf '%s' "$entry" | cut -d: -f2)"
+            lake env lean --run CanonicalFastApi.lean "$case_name" > "$tmp/$fixture_name"
+            # Compare every output byte, not just parsed AST or a filename.
+            cmp "fixtures/$fixture_name" "$tmp/$fixture_name"
+            # Reacquire the expected fixture bytes from exact Git objects.
+            git --no-replace-objects show "$expected_head:formal/bounded_authorization_trace/fixtures/$fixture_name" \
+              | cmp - "$tmp/$fixture_name"
+            sha256sum "fixtures/$fixture_name" "$tmp/$fixture_name"
+          done
+          # A mutated source artifact MUST fail a byte-for-byte comparison.
+          cp "$tmp/safe_handler.py" "$tmp/tampered.py"
+          printf '# appended adversarial source\n' >> "$tmp/tampered.py"
+          if cmp -s "fixtures/safe_handler.py" "$tmp/tampered.py"; then
+            echo "Unsafe: modified generated source was accepted" >&2
+            exit 1
+          fi
+          # Bind input identity to exact Git and independently classify source.
+          python source_subset.py \
+            --source fixtures/safe_handler.py \
+            --lean-output "$tmp/source-safe.lean" \
+            --json-output "$tmp/source-safe.json" \
+            --repo-root "$root" --git-head "$expected_head" --expect safe
+          python python_core_bridge.py \
+            --source fixtures/safe_handler.py \
+            --lean-output "$tmp/core-safe.lean" \
+            --json-output "$tmp/core-safe.json" \
+            --repo-root "$root" --git-head "$expected_head" --expect safe
+          lake env lean "$tmp/source-safe.lean"
+          lake env lean "$tmp/core-safe.lean"
+          grep -q '^theorem bounded_core_no_unauthorized_write' "$tmp/core-safe.lean"
+          python - "$tmp/core-safe.json" "$expected_head" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert report["git_subject_bound"] is True
+          assert report["git_head_commit"] == sys.argv[2]
+          assert report["model_status"] == "safe"
+          assert report["python_ast_frontend_machine_proved"] is False
+          assert report["concrete_cpython_execution_machine_proved"] is False
+          assert report["imported_authentication_provider_proved"] is False
+          assert report["current_ovk_assurance_ir_correspondence_proved"] is False
+          assert report["production_reliance_authorized"] is False
+          PY
+      - name: Retain the audited canonical source and bounded certificates
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lean-canonical-fastapi-source
+          path: ${{ runner.temp }}/canonical-fastapi/
+          retention-days: 7
+          if-no-files-found: error

@@ -1,0 +1,57 @@
+name: Transactional Signed Effect Reference Qualification
+
+on:
+  pull_request:
+    paths:
+      - "formal/bounded_authorization_trace/transactional_effect_reference.py"
+      - "formal/bounded_authorization_trace/reference_fastapi_effect.py"
+      - "formal/bounded_authorization_trace/test_transactional_effect_reference.py"
+      - "formal/bounded_authorization_trace/test_reference_fastapi_effect.py"
+      - "formal/bounded_authorization_trace/test_temporal_effect_differential.py"
+      - "formal/bounded_authorization_trace/TRANSACTIONAL_EFFECT_CONTRACT.md"
+      - ".github/workflows/transactional-effect-reference.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reference-protected-effect-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  signed-transactional-qualification:
+    name: Ed25519 + SQLite linearization and actual FastAPI effect controls
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact tested Git source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Pin CPython 3.11
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - name: Install pinned cryptographic and FastAPI test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install "cryptography==51.0.1" "fastapi==0.168.3" "httpx==0.29.0" "ruff==0.14.10"
+          python -m pip freeze --all
+      - name: Lint scoped trust-boundary sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruff check --select E4,E7,E9,F \
+            formal/bounded_authorization_trace/transactional_effect_reference.py \
+            formal/bounded_authorization_trace/reference_fastapi_effect.py \
+            formal/bounded_authorization_trace/test_transactional_effect_reference.py \
+            formal/bounded_authorization_trace/test_reference_fastapi_effect.py \
+            formal/bounded_authorization_trace/test_temporal_effect_differential.py
+      - name: Test signed capabilities and durable atomic effects
+        working-directory: formal/bounded_authorization_trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest -v test_transactional_effect_reference test_reference_fastapi_effect test_temporal_effect_differential

@@ -57,10 +57,12 @@ class CedarAdapter(BaseExternalAdapter):
             f"{self.backend_name} adapter contract evaluation.",
             "The decision is produced by the deterministic Cedar-shaped input oracle.",
         ]
-        if binary_present:
+        if probe.get("status") == "pass":
             assumptions.append(
                 "The Cedar CLI version probe passed; no policy evaluation was executed by the native tool."
             )
+        elif binary_present:
+            assumptions.append("The Cedar CLI version probe failed; native policy evaluation was not attempted.")
         else:
             assumptions.append("The Cedar CLI was unavailable; native policy evaluation was not attempted.")
 
