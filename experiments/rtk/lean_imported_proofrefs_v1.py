@@ -176,14 +176,17 @@ def imported_olean_snapshot(imported: dict[str, str], lean_root: Path) -> dict[s
         # Stream installed .olean bytes. Lean distributions may contain over
         # one thousand modules and exceed a 512 MiB aggregate size.
         with path.open("rb") as data:
-            fingerprint = hashlib.file_digest(data, "sha256").hexdigest()
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: data.read(1024 * 1024), b""):
+                digest.update(chunk)
+            fingerprint = digest.hexdigest()
         after = path.stat()
         if (after.st_size, after.st_mtime_ns) != (
             stat.st_size, stat.st_mtime_ns
         ):
             raise ValueError("imported module changed during fingerprinting")
         result[name] = {
-            "relative_path": str(path.relative_to(lean_root)),
+            "relative_path": path.relative_to(lean_root).as_posix(),
             "file_sha256": fingerprint,
             "file_size_bytes": stat.st_size,
         }

@@ -36,6 +36,11 @@ def _mock_checker(tmp_path: Path) -> Path:
         " sys.exit(1)\n"
         "sys.exit(0)\n"
     )
+    if sys.platform == "win32":
+        # CreateProcess cannot launch a Python script by its shebang.
+        launcher = tmp_path / "fake_lean.cmd"
+        launcher.write_text(f'@"{sys.executable}" "{path}" %*\n', encoding="utf-8")
+        return launcher
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
     return path
 

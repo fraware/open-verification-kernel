@@ -57,6 +57,8 @@ def test_run_check_builds_assurance_diff_from_exact_git_revisions(
     repo = tmp_path / "consumer"
     repo.mkdir()
     _git(repo, "init")
+    # Keep the fixture worktree and committed policy byte-identical.
+    _git(repo, "config", "core.autocrlf", "false")
     _git(repo, "config", "user.email", "ovk-test@example.invalid")
     _git(repo, "config", "user.name", "OVK Test")
 

@@ -1,0 +1,3 @@
+# The corpus verifier compares these files to the upstream Git blob bytes.
+benchmarks/pe_cross_repo_corpus/sources/*.py -text
+benchmarks/pe_reuse_source_corpus/*.py -text

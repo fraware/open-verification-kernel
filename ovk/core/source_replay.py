@@ -82,7 +82,7 @@ def _checked_git_subject(
         expected_repo, base, head
     ):
         raise PortableAssuranceError("claimed subject differs from independently supplied expected source")
-    if _text(root, "rev-parse", "--show-toplevel") != str(root):
+    if Path(_text(root, "rev-parse", "--show-toplevel")) != root:
         raise PortableAssuranceError("replay must be run at the repository root")
     if _text(root, "rev-parse", "HEAD") != head:
         raise PortableAssuranceError("checked-out source HEAD is not expected revision")
