@@ -49,10 +49,10 @@
     }
   },
   "timing_ms": {
-    "p50": 0.09292000000016287,
-    "p95": 14.653189999997096,
-    "max": 29.965804999996237
+    "p50": 0.08900199999928304,
+    "p95": 12.889711999999776,
+    "max": 26.971641999999463
   },
-  "benchmark_source_sha": "fa608a58d48fbc5c5883f88e103fd63ceb06c7d6",
+  "benchmark_source_sha": "96bd57574e31f5e34c2b727a3bd405396adc878f",
   "provenance_note": "Cite benchmark_source_sha for FormalPR-Bench measurement identity. Cite verified_source_sha only when a complete required-workflow set was observed for that commit; do not treat a later [skip ci] badge commit as verified."
 }
