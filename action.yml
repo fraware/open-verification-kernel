@@ -6,7 +6,7 @@ author: Open Verification Kernel Contributors
 
 inputs:
   mode:
-    description: advisory or strict
+    description: advisory only; strict is refused pending relying-policy qualification
     required: false
     default: advisory
   metadata:
@@ -46,7 +46,7 @@ inputs:
     required: false
     default: ovk-evidence-quality.json
   post-comment:
-    description: Post the Markdown report as a pull-request comment when possible
+    description: Request comment publication (disabled pending independent relying-policy qualification)
     required: false
     default: "false"
   verification-manifest:
@@ -58,9 +58,9 @@ inputs:
     required: false
     default: "true"
   emit-check:
-    description: Emit a GitHub check run from the OVK evidence bundle when token permissions allow
+    description: Request Check publication (disabled pending independent relying-policy qualification)
     required: false
-    default: "true"
+    default: "false"
   bundle-output-dir:
     description: Output directory for multi-lane release bundles when verification-manifest is set
     required: false
@@ -68,21 +68,49 @@ inputs:
 
 outputs:
   decision_state:
-    description: Normative DecisionState lattice member (allow, block, needs_review, unknown, error, skipped)
+    description: Source-wide authorization state; unknown in this advisory-only Action
     value: ${{ steps.set-outputs.outputs.decision_state }}
   recommendation:
-    description: Deprecated merge_recommendation alias (allow, block, require_human_review, etc.)
+    description: Source-wide recommendation; human review required in this advisory-only Action
     value: ${{ steps.set-outputs.outputs.recommendation }}
   exit_code:
-    description: Process exit code implied by decision_state (0 allow, 1 block, 2 needs_review/unknown/error/skipped)
+    description: Source-wide decision code; 2 pending relying-policy qualification
     value: ${{ steps.set-outputs.outputs.exit_code }}
   check_emitted:
     description: Whether a GitHub check run was successfully emitted
     value: ${{ steps.set-outputs.outputs.check_emitted }}
+  local_decision_state:
+    description: Scoped local diagnostic; never a source-wide authorization
+    value: ${{ steps.set-outputs.outputs.local_decision_state }}
+  local_recommendation:
+    description: Scoped local evidence recommendation
+    value: ${{ steps.set-outputs.outputs.local_recommendation }}
+  local_exit_code:
+    description: Scoped local decision code, not process exit or PR authorization
+    value: ${{ steps.set-outputs.outputs.local_exit_code }}
+  local_result_available:
+    description: Whether this invocation produced quality-checked local evidence
+    value: ${{ steps.set-outputs.outputs.local_result_available }}
 
 runs:
   using: composite
   steps:
+    - name: Invalidate stale generated Action outputs
+      id: prepare-output
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        OVK_EVENT_NAME: ${{ github.event_name }}
+        OVK_MODE: ${{ inputs.mode }}
+        OVK_VERIFICATION_MANIFEST: ${{ inputs.verification-manifest }}
+        OVK_BUNDLE_OUTPUT_DIR: ${{ inputs.bundle-output-dir }}
+        OVK_USE_CHECK: ${{ inputs.use-check }}
+        OVK_EVIDENCE_OUTPUT: ${{ inputs.evidence-output }}
+        OVK_MARKDOWN_OUTPUT: ${{ inputs.markdown-output }}
+        OVK_ATTESTATION_OUTPUT: ${{ inputs.attestation-output }}
+        OVK_MANIFEST_OUTPUT: ${{ inputs.manifest-output }}
+        OVK_QUALITY_OUTPUT: ${{ inputs.quality-output }}
+      run: python -I -B "${{ github.action_path }}/scripts/legacy_action_outputs.py" prepare
     - name: Cache pip packages
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
@@ -95,18 +123,29 @@ runs:
       working-directory: ${{ github.action_path }}
       run: |
         set -euo pipefail
-        python -m pip install --upgrade pip
-        install_from_checkout() {
-          # package_data/ is generated and gitignored; sync before non-editable install
-          # so schemas/templates/adapters ship into site-packages.
-          python scripts/sync_package_data.py
-          pip install .
-        }
-        if [ -n "${OVK_PACKAGE_VERSION:-}" ]; then
-          pip install "open-verification-kernel==${OVK_PACKAGE_VERSION}" || install_from_checkout
+        # A fresh venv makes the package available to isolated Python without
+        # trusting the consumer checkout, PYTHONPATH, or ambient user site.
+        OVK_VENV="$(python -I -B -c 'import os, tempfile; from pathlib import Path; print(Path(tempfile.mkdtemp(prefix="ovk-action-", dir=os.environ["RUNNER_TEMP"])).as_posix())')"
+        python -I -B -m venv "$OVK_VENV"
+        if [ -x "$OVK_VENV/Scripts/python.exe" ]; then
+          OVK_BIN="$OVK_VENV/Scripts"
+          OVK_PYTHON="$OVK_BIN/python.exe"
         else
-          install_from_checkout
+          OVK_BIN="$OVK_VENV/bin"
+          OVK_PYTHON="$OVK_BIN/python"
         fi
+        "$OVK_PYTHON" -I -B -m pip install --upgrade pip
+        if [ -n "${OVK_PACKAGE_VERSION:-}" ]; then
+          echo "OVK install: requested distribution version ${OVK_PACKAGE_VERSION}"
+          "$OVK_PYTHON" -I -B -m pip install "open-verification-kernel==${OVK_PACKAGE_VERSION}"
+        else
+          echo "OVK install: package from Action source checkout"
+          # Synchronize package resources before the non-editable wheel build.
+          "$OVK_PYTHON" -I -B scripts/sync_package_data.py
+          "$OVK_PYTHON" -I -B -m pip install .
+        fi
+        "$OVK_PYTHON" -I -B -c 'import ovk; from importlib.metadata import version; print("OVK installed distribution:", version("open-verification-kernel"), "module:", ovk.__file__)'
+        printf '%s\n' "$OVK_BIN" >> "$GITHUB_PATH"
     - name: Initialize verification directory if needed
       shell: bash
       working-directory: ${{ github.workspace }}
@@ -125,40 +164,31 @@ runs:
       shell: bash
       working-directory: ${{ github.workspace }}
       env:
+        OVK_EVENT_NAME: ${{ github.event_name }}
         OVK_CHANGED_FILES: ${{ inputs.changed-files }}
+        OVK_MODE: ${{ inputs.mode }}
         OVK_EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         OVK_EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         OVK_GITHUB_SHA: ${{ github.sha }}
       run: |
         set -euo pipefail
-        if [ -n "$OVK_CHANGED_FILES" ]; then
-          if [ ! -f "$OVK_CHANGED_FILES" ]; then
-            echo "OVK changed-files input does not exist: $OVK_CHANGED_FILES" >&2
-            exit 1
-          fi
-          printf '%s\n' "$OVK_CHANGED_FILES" > .ovk-effective-input-path
-          exit 0
-        fi
-
-        HEAD_SHA="${OVK_EVENT_HEAD_SHA:-$OVK_GITHUB_SHA}"
-        BASE_SHA="${OVK_EVENT_BASE_SHA:-}"
-        if [ -n "$BASE_SHA" ] && ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-          git fetch --no-tags --depth=1 origin "$BASE_SHA" || true
-        fi
-        if [ -n "$HEAD_SHA" ] && ! git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
-          git fetch --no-tags --depth=1 origin "$HEAD_SHA" || true
-        fi
-        if [ -n "$BASE_SHA" ] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null \
-          && [ -n "$HEAD_SHA" ] && git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
-          git diff --no-ext-diff --binary "$BASE_SHA" "$HEAD_SHA" > .ovk-pr.diff
-        elif [ -n "$BASE_SHA" ] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-          git diff --no-ext-diff --binary "$BASE_SHA" HEAD > .ovk-pr.diff
-        elif git rev-parse HEAD^ >/dev/null 2>&1; then
-          git diff --no-ext-diff --binary HEAD^ HEAD > .ovk-pr.diff
-        else
-          git show --format= --no-ext-diff --binary HEAD > .ovk-pr.diff
-        fi
-        printf '%s\n' ".ovk-pr.diff" > .ovk-effective-input-path
+        python -I -B "${{ github.action_path }}/scripts/prepare_verified_change_input.py" \
+          --event-name "$OVK_EVENT_NAME" \
+          --github-sha "$OVK_GITHUB_SHA" \
+          --base-sha "$OVK_EVENT_BASE_SHA" \
+          --pr-head-sha "$OVK_EVENT_HEAD_SHA" \
+          --changed-files "$OVK_CHANGED_FILES" \
+          --mode "$OVK_MODE"
+    - name: Disclose unbound caller-selected inputs
+      if: ${{ inputs.changed-files != '' && inputs.verification-manifest == '' }}
+      shell: bash
+      run: |
+        echo '::warning::OVK caller-supplied change input is not bound to the checked-out source; automated GitHub Check/comment emission is disabled.'
+    - name: Disclose unbound manifest inputs
+      if: ${{ inputs.verification-manifest != '' }}
+      shell: bash
+      run: |
+        echo '::warning::OVK multi-lane manifest inputs lack source-to-PR binding; only local advisory artifacts are permitted. Automatic Check/comment publication and strict enforcement are disabled.'
     - name: Run OVK multi-lane verification
       id: verify
       if: ${{ inputs.verification-manifest != '' }}
@@ -200,6 +230,8 @@ runs:
         OVK_MODE: ${{ inputs.mode }}
         OVK_CHECK_METADATA: ${{ inputs.check-metadata }}
         OVK_GITHUB_EVENT: ${{ github.event_path }}
+        OVK_EVENT_NAME: ${{ github.event_name }}
+        OVK_CHANGED_FILES: ${{ inputs.changed-files }}
         OVK_REPO: ${{ github.repository }}
         OVK_HEAD_SHA: ${{ github.sha }}
       run: |
@@ -211,6 +243,12 @@ runs:
           --head-sha "$OVK_HEAD_SHA"
           --output-dir .
         )
+        if [ "$OVK_EVENT_NAME" = "pull_request" ] && [ -z "$OVK_CHANGED_FILES" ]; then
+          # The locally generated source receipt was checked against the
+          # checkout and event. Bind the evidence subject to that exact merge,
+          # not to the contributor PR head re-read from the event payload.
+          args+=(--source-binding ovk-source-binding.json)
+        fi
         if [ -n "$OVK_CHECK_METADATA" ]; then
           args+=(--check-metadata "$OVK_CHECK_METADATA")
         elif [ -f ovk-branch-metadata.json ]; then
@@ -231,55 +269,12 @@ runs:
         fi
         set -e
         echo "$ACTION_RC" > .ovk-action-exit-code
-    - name: Emit OVK GitHub check (check path)
-      id: emit-check-run
-      if: ${{ inputs.emit-check == 'true' && inputs.verification-manifest == '' && inputs.use-check == 'true' }}
+    - name: Refuse unbound GitHub Check publication
+      if: ${{ inputs.emit-check == 'true' }}
       shell: bash
       working-directory: ${{ github.workspace }}
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-        OVK_REPO: ${{ github.repository }}
-        OVK_HEAD_SHA: ${{ github.sha }}
       run: |
-        set +e
-        python "${{ github.action_path }}/scripts/emit_github_check.py" \
-          --evidence ovk-evidence.json \
-          --markdown ovk-pr-comment.md \
-          --repo "$OVK_REPO" \
-          --head-sha "$OVK_HEAD_SHA"
-        EMIT_RC=$?
-        set -e
-        if [ "$EMIT_RC" -eq 0 ]; then
-          echo "true" > .ovk-check-emitted
-        else
-          echo "$EMIT_RC" > .ovk-emit-exit-code
-        fi
-    - name: Emit OVK GitHub check (verify path)
-      id: emit-check-verify
-      if: ${{ inputs.emit-check == 'true' && inputs.verification-manifest != '' }}
-      shell: bash
-      working-directory: ${{ github.workspace }}
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-        OVK_BUNDLE_OUTPUT_DIR: ${{ inputs.bundle-output-dir }}
-        OVK_REPO: ${{ github.repository }}
-        OVK_HEAD_SHA: ${{ github.sha }}
-      run: |
-        EVIDENCE="$OVK_BUNDLE_OUTPUT_DIR/ovk-evidence.json"
-        MARKDOWN="$OVK_BUNDLE_OUTPUT_DIR/ovk-pr-comment.md"
-        set +e
-        python "${{ github.action_path }}/scripts/emit_github_check.py" \
-          --evidence "$EVIDENCE" \
-          --markdown "$MARKDOWN" \
-          --repo "$OVK_REPO" \
-          --head-sha "$OVK_HEAD_SHA"
-        EMIT_RC=$?
-        set -e
-        if [ "$EMIT_RC" -eq 0 ]; then
-          echo "true" > .ovk-check-emitted
-        else
-          echo "$EMIT_RC" > .ovk-emit-exit-code
-        fi
+        echo '::warning::OVK source observations do not confer relying authority; Check publication is disabled.'
     - name: Run OVK self-protection CI path
       id: ci
       if: ${{ inputs.verification-manifest == '' && inputs.use-check != 'true' }}
@@ -328,24 +323,11 @@ runs:
         ACTION_RC=$?
         set -e
         echo "$ACTION_RC" > .ovk-action-exit-code
-    - name: Post OVK pull-request comment
+    - name: Refuse unbound pull-request comment publication
       if: ${{ inputs.post-comment == 'true' }}
       shell: bash
-      working-directory: ${{ github.workspace }}
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-        OVK_MARKDOWN_OUTPUT: ${{ inputs.markdown-output }}
-        OVK_GITHUB_EVENT: ${{ github.event_path }}
-        OVK_VERIFICATION_MANIFEST: ${{ inputs.verification-manifest }}
-        OVK_BUNDLE_OUTPUT_DIR: ${{ inputs.bundle-output-dir }}
       run: |
-        MARKDOWN="$OVK_MARKDOWN_OUTPUT"
-        if [ -n "$OVK_VERIFICATION_MANIFEST" ]; then
-          MARKDOWN="$OVK_BUNDLE_OUTPUT_DIR/ovk-pr-comment.md"
-        fi
-        python "${{ github.action_path }}/scripts/post_pr_comment.py" \
-          --markdown "$MARKDOWN" \
-          --event "$OVK_GITHUB_EVENT"
+        echo '::warning::OVK source observations do not confer relying authority; comment publication is disabled.'
     - name: Set action outputs
       id: set-outputs
       if: always()
@@ -354,91 +336,40 @@ runs:
       env:
         OVK_VERIFICATION_MANIFEST: ${{ inputs.verification-manifest }}
         OVK_BUNDLE_OUTPUT_DIR: ${{ inputs.bundle-output-dir }}
+        OVK_USE_CHECK: ${{ inputs.use-check }}
         OVK_EVIDENCE_OUTPUT: ${{ inputs.evidence-output }}
+        OVK_PREPARE_OUTCOME: ${{ steps.prepare-output.outcome }}
+        OVK_CHECK_OUTCOME: ${{ steps.check.outcome }}
+        OVK_CI_OUTCOME: ${{ steps.ci.outcome }}
+        OVK_VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+      run: python -I -B "${{ github.action_path }}/scripts/legacy_action_outputs.py" collect
+    - name: Share scoped advisory observation in job summary
+      if: ${{ steps.set-outputs.outputs.local_result_available == 'true' && github.event_name == 'pull_request' && inputs.mode == 'advisory' && inputs.verification-manifest == '' && inputs.changed-files == '' && inputs.use-check == 'true' }}
+      shell: bash
+      working-directory: ${{ github.workspace }}
       run: |
-        python - <<'PY'
-        import json
-        import os
-        from pathlib import Path
-
-        if os.environ.get("OVK_VERIFICATION_MANIFEST"):
-            evidence_path = Path(os.environ["OVK_BUNDLE_OUTPUT_DIR"]) / "ovk-evidence.json"
-        else:
-            configured = Path(os.environ.get("OVK_EVIDENCE_OUTPUT", "ovk-evidence.json"))
-            evidence_path = configured if configured.exists() else Path("ovk-evidence.json")
-
-        recommendation = ""
-        decision_state = ""
-        exit_code = "2"
-        if evidence_path.exists():
-            bundle = json.loads(evidence_path.read_text(encoding="utf-8"))
-            decision = bundle.get("decision", {}) or {}
-            decision_state = str(decision.get("decision_state", "") or "")
-            recommendation = str(decision.get("merge_recommendation", "") or "")
-            if not decision_state and recommendation:
-                alias = {
-                    "allow": "allow",
-                    "block": "block",
-                    "require_human_review": "needs_review",
-                    "allow_with_warning": "needs_review",
-                    "require_stronger_check": "needs_review",
-                    "needs_review": "needs_review",
-                    "unknown": "unknown",
-                    "error": "error",
-                    "skipped": "skipped",
-                }
-                decision_state = alias.get(recommendation, "needs_review")
-            if not recommendation and decision_state:
-                alias = {
-                    "allow": "allow",
-                    "block": "block",
-                    "needs_review": "require_human_review",
-                    "unknown": "require_human_review",
-                    "error": "require_human_review",
-                    "skipped": "require_human_review",
-                }
-                recommendation = alias.get(decision_state, "require_human_review")
-            exit_codes = {
-                "allow": 0,
-                "block": 1,
-                "needs_review": 2,
-                "unknown": 2,
-                "error": 2,
-                "skipped": 2,
-                "allow_with_warning": 0,
-                "require_human_review": 2,
-                "require_stronger_check": 2,
-            }
-            exit_code = str(exit_codes.get(decision_state or recommendation, 2))
-
-        check_emitted = "true" if Path(".ovk-check-emitted").exists() else "false"
-        github_output = os.environ["GITHUB_OUTPUT"]
-        with open(github_output, "a", encoding="utf-8") as handle:
-            handle.write(f"decision_state={decision_state}\n")
-            handle.write(f"recommendation={recommendation}\n")
-            handle.write(f"exit_code={exit_code}\n")
-            handle.write(f"check_emitted={check_emitted}\n")
-        PY
-    - name: Enforce strict exit
+        set -euo pipefail
+        python -I -B "${{ github.action_path }}/scripts/render_source_bound_job_summary.py" \
+          --evidence ovk-evidence.json \
+          --source-binding ovk-source-binding.json \
+          --diff .ovk-pr.diff \
+          --assurance-report ovk-assurance-review.json \
+          --output "$GITHUB_STEP_SUMMARY" \
+          --portable-output ovk-advisory-pr-summary.md
+    - name: Enforce advisory completion
       if: always()
       shell: bash
       working-directory: ${{ github.workspace }}
       env:
         OVK_MODE: ${{ inputs.mode }}
-        OVK_EMIT_CHECK: ${{ inputs.emit-check }}
+        OVK_LOCAL_AVAILABLE: ${{ steps.set-outputs.outputs.local_result_available }}
       run: |
-        if [ "$OVK_MODE" != "strict" ]; then
-          exit 0
+        if [ "$OVK_MODE" != "advisory" ] || [ "$OVK_LOCAL_AVAILABLE" != "true" ]; then
+          exit 2
         fi
-        if [ -f .ovk-emit-exit-code ] && [ "$OVK_EMIT_CHECK" = "true" ]; then
-          exit "$(cat .ovk-emit-exit-code)"
-        fi
-        if [ -f .ovk-action-exit-code ]; then
-          exit "$(cat .ovk-action-exit-code)"
-        fi
-        exit 2
+        exit 0
     - name: Upload OVK artifacts
-      if: always()
+      if: ${{ always() && steps.prepare-output.outcome == 'success' && steps.set-outputs.outputs.local_result_available == 'true' }}
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: ovk-evidence-artifacts-${{ github.job }}
@@ -450,7 +381,8 @@ runs:
           ovk-evidence-quality.json
           ovk-provenance.json
           ovk-attestation-envelope.json
-          ${{ inputs.bundle-output-dir }}/**
+          ${{ inputs.verification-manifest != '' && format('{0}/**', inputs.bundle-output-dir) || '' }}
           ovk-branch-metadata.json
-          .ovk-pr.diff
-          .ovk-check-emitted
+          ovk-source-binding.json
+          ovk-assurance-review.json
+          ovk-advisory-pr-summary.md

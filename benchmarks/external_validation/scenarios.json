@@ -4,7 +4,7 @@
     {
       "id": "check_strict_block",
       "kind": "action_check",
-      "description": "Strict mode blocks when secrets appear in untrusted CI context",
+      "description": "Strict Action refuses before verification; independent strict CLI refutes the unsafe fixture.",
       "mode": "strict",
       "changed_files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
       "expected_recommendation": "block",
@@ -12,17 +12,19 @@
       "action_inputs": {
         "use-check": "true",
         "changed-files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
-        "emit-check": "true"
-      }
+        "emit-check": "false"
+      },
+      "expect_action_local_result": false,
+      "expected_check_emitted": false
     },
     {
       "id": "check_advisory_allow",
       "kind": "action_ci",
-      "description": "Advisory mode allows preserved gate metadata",
+      "description": "Advisory self-protection with missing required-check metadata remains unresolved; historical scenario identifier is retained for compatibility.",
       "mode": "advisory",
       "changed_files": "examples/no_agent_self_approval/changed_files_workflow.txt",
       "metadata": "examples/no_agent_self_approval/metadata_missing_required_checks.json",
-      "expected_recommendation": "allow",
+      "expected_recommendation": "require_human_review",
       "expect_exit_code": 0,
       "action_inputs": {
         "use-check": "false",
@@ -71,7 +73,7 @@
     {
       "id": "check_strict_emit_check",
       "kind": "action_check",
-      "description": "Strict mode with emit-check blocks and requires check emission",
+      "description": "Strict Action refuses before verification; independent strict CLI refutes the unsafe fixture.",
       "mode": "strict",
       "changed_files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
       "expected_recommendation": "block",
@@ -80,7 +82,9 @@
         "use-check": "true",
         "changed-files": "examples/ci_secrets/workflow_secrets_on_pr.diff",
         "emit-check": "true"
-      }
+      },
+      "expected_check_emitted": false,
+      "expect_action_local_result": false
     }
   ]
 }

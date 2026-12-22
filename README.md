@@ -7,9 +7,9 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 [![FormalPR-Bench](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/fraware/open-verification-kernel/main/docs/benchmarks/leaderboard-badge.json)](docs/benchmarks/latest-leaderboard-summary.json)
-[![Docs](https://img.shields.io/badge/docs-v1.3.0--rc.1-green.svg)](docs/README.md)
+[![Docs](https://img.shields.io/badge/docs-development--candidate-informational.svg)](docs/README.md)
 
-[Quick start](#quick-start) · [Add to CI](#github-actions) · [Contribute](#contribute) · [Documentation](docs/README.md)
+[Quick start](#quick-start-local-development-snapshot) · [Add to CI](#github-actions--historical-advisory-only-source-example) · [North Star](docs/NORTH_STAR_AND_PRODUCT_MANDATE.md) · [Contribute](#contribute) · [Documentation](docs/README.md)
 
 </div>
 
@@ -58,6 +58,10 @@ Details and fallback rules: [docs/BACKENDS.md](docs/BACKENDS.md).
 
 ---
 
+## North Star
+
+OVK aims to maintain **justified verification commitments across code changes**: the exact property, source and model assumptions, native checker evidence, and conditions under which a prior conclusion can be relied upon. Initial supported checks are deliberately bounded and advisory. The [project mandate](docs/NORTH_STAR_AND_PRODUCT_MANDATE.md) defines the long-term direction; the [90-day plan](docs/EXECUTION_PROGRAM_2026-12_TO_2027-03.md) separates product validation from research and release qualification.
+
 ## Why this exists
 
 | Without OVK | With OVK |
@@ -95,9 +99,11 @@ ovk repair-suggest --evidence ovk-evidence.json
 
 ---
 
-## Quick start
+## Quick start (local development snapshot)
 
 **Requirements:** Python 3.10+
+
+These commands clone current, unreleased development `main`. They are for local inspection and experimentation; they do **not** install an attributable published release or qualify a strict production gate.
 
 ```bash
 git clone https://github.com/fraware/open-verification-kernel.git
@@ -127,35 +133,37 @@ Installation, package, optional-solver, and signing paths: [docs/INTEGRATION.md]
 
 ---
 
-## GitHub Actions
+## GitHub Actions — historical, advisory-only source example
 
-Add OVK to a pull request workflow. Start in **advisory** mode (reports findings without failing the job); move to **strict** only for lanes/profiles whose signal and trusted inputs you have calibrated for that repository.
+**`v1.3.0-rc.1` is not published or tagged.** The last public GitHub Release (`v1.2.1`) has an unsigned tag and is not marked immutable. The following SHA-pinned, **read-only legacy** example is for consented local experimentation only. Its source-to-PR binding, installation fallback and security coverage are not independently qualified for relying decisions. Do not configure it as a required check. The historical Action falls back to its checkout if a requested distribution install fails. This example deliberately uses the exact historical source commit without requesting a separate distribution version. The development fail-closed installer is unreleased.
 
 ```yaml
-name: Verify PR
+name: OVK exploratory PR observation
 on:
   pull_request:
     branches: [main]
 
 permissions:
   contents: read
-  pull-requests: write
-  checks: write   # required when emit-check: true
 
 jobs:
   ovk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: fraware/open-verification-kernel@v1.3.0-rc.1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          mode: advisory          # switch to strict only after calibration
-          use-check: "true"       # analyze the PR diff automatically
-          emit-check: "true"      # optional; requires checks: write
-          post-comment: "true"    # requires pull-requests: write
+          fetch-depth: 2
+          persist-credentials: false
+      # Exact historical v1.2.1 source commit, not a verified release tag.
+      - uses: fraware/open-verification-kernel@a27d5720f4350c00bca34f71d991c31f5a2f38c7
+        with:
+          mode: advisory
+          use-check: "true"
+          emit-check: "false"
+          post-comment: "false"
 ```
 
-Pin target is `v1.3.0-rc.1` only after the attributable tag/release exists. Until then, do not treat that tag as a live install surface; see [docs/CURRENT_RELEASE_STATUS.md](docs/CURRENT_RELEASE_STATUS.md).
+The integrated review candidate combines operational recovery and source-scoped advisory reporting, with all source-wide authorization outputs unresolved and publication disabled. For the unreleased source-binding and scoped-report corrections see draft [#228](https://github.com/fraware/open-verification-kernel/pull/228). Promotion to strict/relying usage remains blocked by [#25](https://github.com/fraware/open-verification-kernel/issues/25) and [the independent-review gate](https://github.com/fraware/open-verification-kernel/issues/230).
 
 Copy a full consumer example: [`examples/github_workflows/external_consumer.yml`](examples/github_workflows/external_consumer.yml)
 

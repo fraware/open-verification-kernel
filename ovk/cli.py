@@ -42,6 +42,10 @@ from ovk.core.sprint1_runner import (
     write_sprint1_outputs,
 )
 from ovk.core.check import load_diff_or_changed_files, run_check
+from ovk.core.portable_assurance import (
+    build_portable_assurance_review,
+    validate_portable_assurance_review,
+)
 from ovk.core.context import build_repository_context
 from ovk.core.counterexample_translator import repair_hint_for_counterexample, write_generated_tests
 from ovk.core.doctor import run_doctor
@@ -726,11 +730,57 @@ def check(
     strict: bool = typer.Option(False, help="Enforce non-zero exit codes (overrides advisory)."),
     no_cache: bool = typer.Option(False, help="Disable lane result cache."),
     format: str = typer.Option("md", help="Output format: md, json, or github."),
+    source_binding: Optional[Path] = typer.Option(
+        None, "--source-binding",
+        help="Local PR merge-preview source receipt; checked against Git/event/diff before choosing evidence subject.",
+    ),
 ) -> None:
     """Infer, compile, and verify affected lanes for a PR diff."""
     enforce_exit = strict or not advisory
+    # Reserve and invalidate the portable result *before* source collection or
+    # checker execution. Any subsequent exception must not leave a stale PASS.
+    if output_dir.is_symlink():
+        raise typer.BadParameter("refusing symlinked check output directory")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    assurance_path = output_dir / "ovk-assurance-review.json"
+    if assurance_path.is_symlink() or (
+        assurance_path.exists() and not assurance_path.is_file()
+    ):
+        raise typer.BadParameter("refusing unsafe portable assurance output")
+    assurance_path.unlink(missing_ok=True)
     input_path = diff or changed_files
-    files, diff_text = load_diff_or_changed_files(input_path)
+    if source_binding is None:
+        files, diff_text = load_diff_or_changed_files(input_path)
+    else:
+        if input_path is None or github_event is None:
+            raise typer.BadParameter("source binding requires an input file and GitHub PR event")
+        # A valid Git merge preview can have an empty diff. The byte-level
+        # receipt check still applies; lack of changed lines must not be
+        # mislabeled as a validated source-to-model PASS.
+        from ovk.core.source_binding_identity import (
+            SourceSubjectMismatch,
+            require_bound_merge_preview_subject,
+        )
+
+        from ovk.core.diff_parser import extract_changed_paths, is_unified_diff
+
+        try:
+            observed = require_bound_merge_preview_subject(
+                receipt_path=source_binding,
+                diff_path=input_path,
+                event_path=github_event,
+                repo=repo,
+                head_sha=head_sha,
+                base_sha=base_sha,
+            )
+            # Compile the exact validated byte snapshot; do not reopen the diff.
+            decoded = observed.decode("utf-8")
+            if decoded and not is_unified_diff(decoded):
+                raise SourceSubjectMismatch("validated input is not a supported unified diff")
+            files = extract_changed_paths(decoded)
+            diff_text = decoded if decoded else None
+        except (SourceSubjectMismatch, OSError, ValueError) as exc:
+            raise typer.BadParameter(f"refusing unbound evidence subject: {exc}") from exc
     meta = read_json_file(metadata) if metadata else None
     result = run_check(
         changed_files=files,
@@ -741,9 +791,10 @@ def check(
         repo=repo,
         head_sha=head_sha,
         base_sha=base_sha,
+        preserve_explicit_subject=source_binding is not None,
         use_cache=not no_cache,
     )
-    output_dir.mkdir(parents=True, exist_ok=True)
+    # The durable guarantee diagnostic stays separate from lane authorization.
     paths = StandardOutputPaths(
         evidence=output_dir / "ovk-evidence.json",
         markdown=output_dir / "ovk-pr-comment.md",
@@ -751,7 +802,21 @@ def check(
         manifest=output_dir / "ovk-artifact-manifest.json",
         quality_report=output_dir / "ovk-evidence-quality.json",
     )
-    write_standard_run_outputs(result.bundle, paths)
+    write_standard_run_outputs(result.bundle, paths, markdown_override=result.markdown)
+    raw_evidence = paths.evidence.read_bytes()
+    receipt = read_json_file(source_binding) if source_binding is not None else None
+    assurance = build_portable_assurance_review(
+        plan=result.plan,
+        evidence=result.bundle.model_dump(mode="json"),
+        evidence_bytes=raw_evidence,
+        source_receipt=receipt,
+    )
+    validate_portable_assurance_review(
+        assurance,
+        evidence=result.bundle.model_dump(mode="json"),
+        evidence_bytes=raw_evidence,
+    )
+    write_json_file(assurance_path, assurance)
     record_run(result.bundle.model_dump(mode="json"))
     recommendation = str(result.bundle.decision.get("merge_recommendation", "require_human_review"))
     decision_state = _bundle_decision_state(result.bundle)
@@ -767,6 +832,173 @@ def check(
         typer.echo(result.markdown)
     if enforce_exit:
         raise typer.Exit(code=exit_code_for_decision_state(decision_state))
+
+
+@app.command("verify-assurance-review")
+def verify_assurance_review_cmd(
+    report: Path = typer.Argument(..., help="Portable source-derived assurance report JSON."),
+    evidence: Path = typer.Option(..., help="Exact locally retained ovk-evidence.json file."),
+    replay_source: bool = typer.Option(
+        False, "--replay-source",
+        help="Freshly re-evaluate the exact checked-out Git source under the same bounded model.",
+    ),
+    expected_repo: Optional[str] = typer.Option(
+        None, "--expected-repo", help="Repository owner/name independently supplied by reviewer.",
+    ),
+    expected_base: Optional[str] = typer.Option(
+        None, "--expected-base", help="40-hex trusted target base Git commit.",
+    ),
+    expected_head: Optional[str] = typer.Option(
+        None, "--expected-head", help="40-hex trusted target HEAD Git commit.",
+    ),
+) -> None:
+    """Validate local integrity; optionally replay the source-derived model."""
+    from ovk.core.portable_assurance import (
+        PortableAssuranceError,
+        validate_portable_assurance_review,
+    )
+
+    try:
+        if report.is_symlink() or evidence.is_symlink():
+            raise PortableAssuranceError("refusing symlinked review or evidence input")
+        raw_evidence = evidence.read_bytes()
+        payload = read_json_file(report)
+        evidence_payload = json.loads(raw_evidence)
+        if not isinstance(payload, dict) or not isinstance(evidence_payload, dict):
+            raise PortableAssuranceError("review and evidence must be JSON objects")
+        validate_portable_assurance_review(
+            payload,
+            evidence=evidence_payload,
+            evidence_bytes=raw_evidence,
+        )
+        replay_result = None
+        if replay_source:
+            from ovk.core.source_replay import replay_portable_assurance
+
+            if not all((expected_repo, expected_base, expected_head)):
+                raise PortableAssuranceError(
+                    "source replay requires --expected-repo, --expected-base and --expected-head"
+                )
+            replay_result = replay_portable_assurance(
+                payload,
+                expected_repo=expected_repo,
+                expected_base=expected_base,
+                expected_head=expected_head,
+            )
+    except (OSError, ValueError, TypeError) as error:
+        typer.echo(
+            f"OVK portable assurance local integrity failure: {error}",
+            err=True,
+        )
+        raise typer.Exit(code=2) from error
+
+    count = len(payload["guarantees"])
+    typer.echo(
+        f"OVK portable assurance local integrity OK; "
+        f"{count} governed model states; "
+        "source-model correspondence and signing authority NOT independently checked; "
+        "production reliance NOT authorized"
+    )
+    if replay_result is not None:
+        typer.echo(json.dumps(replay_result, indent=2, sort_keys=True))
+        typer.echo(
+            "Fresh source-derived model replay agrees with this diagnostic; "
+            "not a verification of original certificate transport, signer "
+            "authority, GitHub event authenticity, or unrestricted source behavior."
+        )
+
+
+def _review_hmac_key_file(path: Path) -> bytes:
+    """Load a reviewer-controlled shared secret outside the source repository."""
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("HMAC key must be a non-symlink regular file")
+    if path.resolve().is_relative_to(Path.cwd().resolve()):
+        raise ValueError("refusing HMAC key stored under the checked-out source repository")
+    size = path.stat().st_size
+    if not 32 <= size <= 4096:
+        raise ValueError("HMAC key file must contain 32–4096 bytes")
+    return path.read_bytes()
+
+
+@app.command("export-assurance-evidence")
+def export_assurance_evidence_cmd(
+    repo: str = typer.Option(..., help="Repository owner/name."),
+    base_sha: str = typer.Option(..., help="Independently selected 40-hex base commit."),
+    head_sha: str = typer.Option(..., help="Exact checked-out 40-hex target commit."),
+    signer_key_file: Path = typer.Option(..., help="Private HMAC key file outside this Git checkout."),
+    output: Path = typer.Option(
+        ..., help="Private evidence output outside this checked-out Git repository.",
+    ),
+) -> None:
+    """Export fresh-only source IR and HMAC-sealed effect records, for scoped review."""
+    from ovk.core.bounded_evidence_packet import (
+        EvidencePacketError,
+        create_bounded_evidence_packet,
+    )
+
+    try:
+        if output.is_symlink() or (output.exists() and not output.is_file()):
+            raise EvidencePacketError("refusing unsafe evidence packet output")
+        if output.resolve().is_relative_to(Path.cwd().resolve()):
+            raise EvidencePacketError("private effect evidence must be exported outside source repository")
+        output.unlink(missing_ok=True)
+        key = _review_hmac_key_file(signer_key_file)
+        packet = create_bounded_evidence_packet(
+            repository=repo,
+            base_sha=base_sha,
+            head_sha=head_sha,
+            signer_key=key,
+        )
+        write_json_file(output, packet)
+    except (OSError, ValueError, TypeError) as error:
+        typer.echo(f"OVK fresh evidence packet refused: {error}", err=True)
+        raise typer.Exit(code=2) from error
+    typer.echo(
+        "OVK fresh signed-effect packet exported for bounded model review; "
+        "HMAC is a shared-secret credential and does not provide public verification; "
+        "production reliance NOT authorized"
+    )
+
+
+@app.command("verify-assurance-evidence")
+def verify_assurance_evidence_cmd(
+    packet: Path = typer.Argument(..., help="Opt-in bounded effect-evidence packet."),
+    trusted_key_file: Path = typer.Option(..., help="Independently provisioned shared HMAC verifier key."),
+    expected_repo: str = typer.Option(..., help="Independent expected repository owner/name."),
+    expected_base: str = typer.Option(..., help="Independent expected Git base SHA40."),
+    expected_head: str = typer.Option(..., help="Independent expected Git head SHA40."),
+) -> None:
+    """Check original HMAC evidence and redo fresh source-model verification."""
+    from ovk.core.bounded_evidence_packet import (
+        EvidencePacketError,
+        verify_bounded_evidence_packet,
+    )
+
+    try:
+        if packet.is_symlink() or not packet.is_file():
+            raise EvidencePacketError("refusing missing or symlinked evidence packet")
+        if packet.stat().st_size > 8_000_000:
+            raise EvidencePacketError("bounded evidence packet exceeds the size limit")
+        trusted_key = _review_hmac_key_file(trusted_key_file)
+        payload = read_json_file(packet)
+        if not isinstance(payload, dict):
+            raise EvidencePacketError("packet must be a JSON object")
+        verdict = verify_bounded_evidence_packet(
+            payload,
+            expected_repo=expected_repo,
+            expected_base=expected_base,
+            expected_head=expected_head,
+            trusted_hmac_key=trusted_key,
+        )
+    except (OSError, ValueError, TypeError) as error:
+        typer.echo(f"OVK bounded evidence verification refused: {error}", err=True)
+        raise typer.Exit(code=2) from error
+    typer.echo(json.dumps(verdict, indent=2, sort_keys=True))
+    typer.echo(
+        "Original Protected Effect HMAC records and fresh bounded source-IR model "
+        "checked under reviewer-supplied shared secret. Source-to-model soundness, "
+        "signer authority and production reliance NOT independently established."
+    )
 
 
 @app.command("doctor")

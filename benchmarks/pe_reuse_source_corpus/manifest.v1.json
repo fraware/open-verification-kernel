@@ -1,0 +1,63 @@
+{
+  "schema": "ovk.pe_reuse_source_corpus.v1",
+  "description": "Frozen source-derived revision pairs for exploratory Protected Effect reuse applicability.",
+  "upstream_license": "MIT",
+  "upstream_license_url": "https://github.com/fastapi/full-stack-fastapi-template/blob/master/LICENSE",
+  "cases": [
+    {
+      "case_id": "fastapi_delete_route_security_refactor",
+      "repository": "fastapi/full-stack-fastapi-template",
+      "upstream_path": "backend/app/api/routes/users.py",
+      "base_revision": "d1cc75903e80dbb18261160fddf38a5eb2ad8b31",
+      "head_revision": "b81cec8ea54d3bd20af5e02cc4d5baa4fa43ac83",
+      "base_blob_sha": "1fd25000a68fdf950ff74cefd817d1453f4abacf",
+      "head_blob_sha": "7a4066a8d3dde1eee9e36a4148a58475a62d6be4",
+      "base_file": "benchmarks/pe_reuse_source_corpus/fastapi_users_d1cc759.py",
+      "head_file": "benchmarks/pe_reuse_source_corpus/fastapi_users_b81cec8.py",
+      "expected_source_oracle": {
+        "base_effects": 1,
+        "head_effects": 2,
+        "reuse": 0,
+        "reverify": 2,
+        "removed": 0
+      }
+    },
+    {
+      "case_id": "fastapi_type_only_route_refactor",
+      "repository": "fastapi/full-stack-fastapi-template",
+      "upstream_path": "backend/app/api/routes/users.py",
+      "base_revision": "7af1d80593a398800b5fd8d0a01d939f1201f2fb",
+      "head_revision": "8b35efe9993833f11ef5e970d2a16c10470f2ce2",
+      "base_blob_sha": "61727949c87280b553f2523e6b79e1abbd5765a8",
+      "head_blob_sha": "35f64b626e27b4db22f2f338513c6fbca6393a95",
+      "base_file": "benchmarks/pe_reuse_source_corpus/fastapi_users_7af1d80.py",
+      "head_file": "benchmarks/pe_reuse_source_corpus/fastapi_users_8b35efe.py",
+      "expected_source_oracle": {
+        "base_effects": 2,
+        "head_effects": 2,
+        "reuse": 2,
+        "reverify": 0,
+        "removed": 0
+      }
+    },
+    {
+      "case_id": "fastapi_unrelated_release_notes",
+      "repository": "fastapi/full-stack-fastapi-template",
+      "upstream_path": "backend/app/api/routes/users.py",
+      "base_revision": "65647b7097923da4ee3a4a9ffde1e1f05493a7f1",
+      "head_revision": "a79cf1cd4c4b3884b24a9361844726736ae423fb",
+      "base_blob_sha": "1748f5848434ea95197494e36deea14dace54242",
+      "head_blob_sha": "1748f5848434ea95197494e36deea14dace54242",
+      "base_file": "benchmarks/pe_reuse_source_corpus/fastapi_users_65647b7.py",
+      "head_file": "benchmarks/pe_reuse_source_corpus/fastapi_users_65647b7.py",
+      "expected_source_oracle": {
+        "base_effects": 2,
+        "head_effects": 2,
+        "reuse": 2,
+        "reverify": 0,
+        "removed": 0
+      }
+    }
+  ]
+}
+

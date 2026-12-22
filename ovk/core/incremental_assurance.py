@@ -45,6 +45,55 @@ def _index(items: list, identity_field: str) -> dict[str, object]:
     }
 
 
+
+_SOURCE_ORIGIN_FIELDS = frozenset({
+    "path", "extractor_id", "extractor_version", "source_range", "material_digest",
+})
+_SOURCE_RANGE_FIELDS = frozenset({
+    "path", "start_line", "end_line", "start_column", "end_column",
+})
+_SOURCE_POSITION_FIELDS = (
+    "start_line", "end_line", "start_column", "end_column",
+)
+
+
+def _location_insensitive_support(value: object) -> object:
+    """Erase only coordinates carried by known, typed source-provenance fields.
+
+    Every semantic relation, identity, coverage claim, CFG digest, evidence
+    digest, material digest and file path stays intact. A future origin schema
+    or source-range shape is *not* normalized until independently reviewed:
+    this version recognizes only the exact SemanticOrigin/SourceRange shapes.
+    The original Assurance IR and signed evidence retain full provenance.
+    """
+
+    if isinstance(value, list):
+        return [_location_insensitive_support(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+
+    projected = {}
+    for key, member in value.items():
+        if (
+            key in {"origin", "read_origin"}
+            and isinstance(member, dict)
+            and member.keys() == _SOURCE_ORIGIN_FIELDS
+            and isinstance(member.get("source_range"), dict)
+            and member["source_range"].keys() == _SOURCE_RANGE_FIELDS
+        ):
+            span = member["source_range"]
+            projected[key] = {
+                **member,
+                "source_range": {
+                    **span,
+                    **{field: None for field in _SOURCE_POSITION_FIELDS},
+                },
+            }
+        else:
+            projected[key] = _location_insensitive_support(member)
+    return projected
+
+
 def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -> dict:
     """Return the canonical semantic slice supporting one protected effect.
 
@@ -97,6 +146,15 @@ def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -
         for guard_id in sorted(guard_ids)
         if guard_id in guards_by_id
     ]
+    # The checker discovers candidate bindings by resource pair, not only
+    # by SemanticPath.binding_ids. Commit to every such candidate, including
+    # currently inapplicable candidates that a changed condition may activate.
+    guard_resources = {guard.resource_id for guard in guards}
+    binding_ids.update(
+        binding.binding_id for binding in ir.resource_bindings
+        if binding.authorized_resource_id in guard_resources
+        and binding.acted_resource_id == protected.resource_id
+    )
     bindings = [
         bindings_by_id[binding_id]
         for binding_id in sorted(binding_ids)
@@ -134,17 +192,77 @@ def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -
     principals_by_id = _index(ir.principals, "principal_id")
     conditions_by_id = _index(ir.conditions, "condition_id")
 
+    # A direct use can depend on arbitrarily many lower-level contracts.
+    # Selecting only contract_use.contract_id misses changes to a dependency
+    # that the transitive invalidation planner correctly identifies. Cache
+    # admission is independently callable, so its content address must bind
+    # the full named transitive support, not rely on an external plan.
     contract_ids = {use.contract_id for use in uses}
+    contracts_by_name: dict[str, list] = {}
+    for contract in ir.function_contracts:
+        contracts_by_name.setdefault(contract.qualified_name, []).append(contract)
+    roots = {use.qualified_name for use in uses}
+    roots.update(
+        contract.qualified_name for contract in ir.function_contracts
+        if contract.contract_id in contract_ids
+    )
+    contract_dependency_names: set[str] = set()
+    frontier = list(sorted(roots))
+    while frontier:
+        name = frontier.pop()
+        if name in contract_dependency_names:
+            continue
+        contract_dependency_names.add(name)
+        for contract in contracts_by_name.get(name, []):
+            frontier.extend(
+                dependency for dependency in contract.depends_on
+                if dependency not in contract_dependency_names
+            )
     contracts = sorted(
         [
-            contract
-            for contract in ir.function_contracts
-            if contract.contract_id in contract_ids
+            contract for contract in ir.function_contracts
+            if contract.qualified_name in contract_dependency_names
+            or contract.contract_id in contract_ids
         ],
-        key=lambda item: item.contract_id,
+        key=lambda item: (item.qualified_name, item.contract_id),
+    )
+    unresolved_contract_names = sorted(
+        contract_dependency_names - set(contracts_by_name)
     )
 
+    # Domain separate v4 from all historical source-coordinate-sensitive
+    # digests. Prior evidence is never grandfathered into this projection.
+    # Preserve list order for additional records; duplicate IDs and order
+    # changes are conservatively invalidating rather than silently normalized.
     payload = {
+        "semantic_slice_schema": "ovk.protected_effect_semantic_slice.v4",
+        "guard_dominance_evidence": [
+            item.model_dump(mode="json") for item in ir.guard_dominance_evidence
+            if item.protected_effect_id == protected_effect_id
+        ],
+        "authorization_cut_set_evidence": [
+            item.model_dump(mode="json") for item in ir.authorization_cut_set_evidence
+            if item.protected_effect_id == protected_effect_id
+        ],
+        "authorization_control_point_evidence": [
+            item.model_dump(mode="json") for item in ir.authorization_control_point_evidence
+            if item.protected_effect_id == protected_effect_id
+        ],
+        # Cut evaluation inspects bypass claims globally (including unscoped
+        # edge claims); compatibility lookup searches the full interpretation
+        # relation. Use conservative global support until narrower closure
+        # is independently established.
+        "bypass_authority_evidence": [
+            item.model_dump(mode="json") for item in ir.bypass_authority_evidence
+        ],
+        "interpretation_compatibility_evidence": [
+            item.model_dump(mode="json") for item in ir.interpretation_compatibility_evidence
+        ],
+        "matching_claims": [
+            item.model_dump(mode="json") for item in ir.claims
+            if protected_effect_id in item.subject_ids
+            and item.claim_kind == "protected_effect_integrity"
+        ],
         "extractor": ir.extractor.model_dump(mode="json"),
         "coverage": ir.coverage.model_dump(mode="json"),
         "assumptions": dict(sorted(ir.assumptions.items())),
@@ -154,6 +272,11 @@ def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -
             guards_by_id[item].model_dump(mode="json")
             for item in sorted(guard_ids)
             if item in guards_by_id
+        ],
+        "pair_candidate_bindings": [
+            item.model_dump(mode="json") for item in ir.resource_bindings
+            if item.authorized_resource_id in guard_resources
+            and item.acted_resource_id == protected.resource_id
         ],
         "bindings": [
             bindings_by_id[item].model_dump(mode="json")
@@ -166,6 +289,8 @@ def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -
             if item in uses_by_id
         ],
         "contracts": [item.model_dump(mode="json") for item in contracts],
+        "contract_dependency_names": sorted(contract_dependency_names),
+        "unresolved_contract_dependency_names": unresolved_contract_names,
         "resources": [
             resources_by_id[item].model_dump(mode="json")
             for item in sorted(resource_ids)
@@ -187,7 +312,7 @@ def protected_effect_semantic_slice(ir: AssuranceIR, protected_effect_id: str) -
             if item in conditions_by_id
         ],
     }
-    return payload
+    return _location_insensitive_support(payload)  # type: ignore[return-value]
 
 
 def protected_effect_semantic_digest(ir: AssuranceIR, protected_effect_id: str) -> str:
@@ -258,9 +383,39 @@ def plan_incremental_assurance(
 
 
 
+def validate_incremental_assurance_plan(
+    base: AssuranceIR,
+    head: AssuranceIR,
+    plan: IncrementalAssurancePlan,
+) -> None:
+    """Reject caller-supplied partitions inconsistent with the exact IR pair.
+
+    Revision digests bind the subjects but do not authenticate the planner's
+    changed-effect sets or transitive contract-closure analysis. Recompute the
+    entire canonical plan before permitting a supplied plan to skip execution.
+    The Assurance IR inputs themselves remain within the caller's trust domain.
+    """
+    if plan.base_assurance_ir_digest != base.assurance_ir_digest:
+        raise ValueError(
+            "incremental assurance plan base digest does not match supplied base Assurance IR"
+        )
+    if plan.head_assurance_ir_digest != head.assurance_ir_digest:
+        raise ValueError(
+            "incremental assurance plan head digest does not match supplied head Assurance IR"
+        )
+    expected = plan_incremental_assurance(base, head)
+    if plan.model_dump(mode="json") != expected.model_dump(mode="json"):
+        raise ValueError(
+            "incremental assurance plan partition does not match canonical "
+            "semantic and transitive contract impact for supplied IR pair"
+        )
+
+
 def evaluate_incremental_reverification(
     head: AssuranceIR,
     plan: IncrementalAssurancePlan,
+    *,
+    base: AssuranceIR,
 ):
     """Evaluate only effects selected by a plan bound to this exact head IR.
 
@@ -268,10 +423,9 @@ def evaluate_incremental_reverification(
     load or bless cached evidence for semantic_reuse_candidates.
     """
 
-    if head.assurance_ir_digest != plan.head_assurance_ir_digest:
-        raise ValueError(
-            "incremental assurance plan head digest does not match supplied Assurance IR"
-        )
+    # The base is required here: a head digest alone cannot establish that the
+    # caller's plan reflects changed dependencies in the predecessor.
+    validate_incremental_assurance_plan(base, head, plan)
 
     # Local import avoids coupling contract-impact construction to solver modules.
     from ovk.core.protected_effect_evaluation import evaluate_protected_effect_integrity

@@ -149,14 +149,14 @@ def main() -> int:
     args = parse_args()
     if not args.evidence.exists():
         print(f"evidence bundle not found: {args.evidence}")
-        return 0
+        return 1
 
     bundle = EvidenceBundle.model_validate(read_json_file(args.evidence))
     markdown_summary = args.markdown.read_text(encoding="utf-8") if args.markdown.exists() else None
-    head_sha = args.head_sha or str(bundle.subject.get("head_sha", ""))
+    head_sha = args.head_sha.strip()
     if not head_sha:
-        print("missing head SHA; skipping GitHub check emission")
-        return 0
+        print("missing explicit target head SHA; refusing GitHub check emission")
+        return 1
 
     try:
         payload = build_check_run_payload(
@@ -175,8 +175,12 @@ def main() -> int:
 
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if not token or not args.repo:
-        print("missing GITHUB_TOKEN or repo; skipping GitHub check emission")
-        return 0
+        print("missing GITHUB_TOKEN or repo; refusing GitHub check emission")
+        return 1
+    evidence_repo = str(bundle.subject.get("repo", "") or "")
+    if evidence_repo.casefold() != args.repo.casefold():
+        print("evidence repository does not match target; refusing GitHub check emission")
+        return 1
 
     if emit_or_update_check_run(args.api_base, args.repo, token, payload):
         print(

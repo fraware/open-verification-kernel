@@ -45,6 +45,15 @@ jobs:
           status=$?
           set -e
           python scripts/record_repro_baseline.py --validate-only "$baseline"
+          python - "$baseline" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          record = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          for command in record["commands"]:
+              print("command:", command["argv"], "exit:", command["exit_code"])
+          PY
           echo "recorder_exit=$status"
           echo "baseline_path=$baseline" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"

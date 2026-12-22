@@ -1,6 +1,6 @@
 # OVK Documentation
 
-Documentation for Open Verification Kernel (**v1.3.0-rc.1** engineering candidate in this tree; signed production pin remains `v1.2.1` until attributable publication).
+Documentation for Open Verification Kernel (**v1.3.0-rc.1** engineering candidate in this tree; historical published tag `v1.2.1` is unsigned according to the 2026-12-19 GitHub readback; see release status).
 
 Use this index as the canonical entry point. Each guide covers one topic; cross-links replace duplicated content across files.
 
@@ -14,6 +14,14 @@ Use this index as the canonical entry point. Each guide covers one topic; cross-
 | **Contributing code** | [CONTRIBUTING.md](CONTRIBUTING.md) → [ARCHITECTURE.md](ARCHITECTURE.md) → [ADAPTER_CONTRACT.md](ADAPTER_CONTRACT.md) |
 | **Maintainers** | [CURRENT_RELEASE_STATUS.md](CURRENT_RELEASE_STATUS.md) → [RELEASE.md](RELEASE.md) → `ovk release-preflight` (release readiness checks) |
 | **Spec / security review** | [SYSTEM_SPEC.md](SYSTEM_SPEC.md) → [FORMAL_SPEC.md](FORMAL_SPEC.md) → [THREAT_MODEL.md](THREAT_MODEL.md) → [DEEP_AUDIT_2026-07-23_R2.md](DEEP_AUDIT_2026-07-23_R2.md) |
+
+## Strategic direction
+
+| Document | Purpose |
+|---|---|
+| [NORTH_STAR_AND_PRODUCT_MANDATE.md](NORTH_STAR_AND_PRODUCT_MANDATE.md) | Mission, verified-commitment semantics, product thesis and nonclaims |
+| [EXECUTION_PROGRAM_2026-12_TO_2027-03.md](EXECUTION_PROGRAM_2026-12_TO_2027-03.md) | 90-day product, science and integrity milestones |
+| [INDEPENDENT_EVALUATION_PROTOCOL.md](INDEPENDENT_EVALUATION_PROTOCOL.md) | Prospective external validation, eligibility and metrics |
 
 ## Start here
 
@@ -47,6 +55,10 @@ Use this index as the canonical entry point. Each guide covers one topic; cross-
 | [TRUSTED_COMPUTING_BASE.md](TRUSTED_COMPUTING_BASE.md) | Reviewer TCB inventory (registry + Action/App) |
 | [EXTERNAL_PILOT_PLAYBOOK.md](EXTERNAL_PILOT_PLAYBOOK.md) | Advisory→strict rollout on external OSS repos |
 | [PILOT_CASE_STUDIES.md](PILOT_CASE_STUDIES.md) | In-repo pilot metrics and external pilot reporting |
+| [PORTABLE_ASSURANCE_REVIEW.md](PORTABLE_ASSURANCE_REVIEW.md) | Source-revision-bound durable-guarantee diagnostics and limits |
+| [SOURCE_MODEL_REPLAY.md](SOURCE_MODEL_REPLAY.md) | Fresh exact-Git source-model verification of portable guarantee states |
+| [BOUNDED_ASSURANCE_EVIDENCE_PACKET.md](BOUNDED_ASSURANCE_EVIDENCE_PACKET.md) | Opt-in original signed-effect packet and bounded independent replay |
+| [INDEPENDENT_SOURCE_EFFECT_CENSUS.md](INDEPENDENT_SOURCE_EFFECT_CENSUS.md) | Conservative exact-Git sensitive-call census compared with source IR |
 | [pilots/README.md](pilots/README.md) | Published advisory pilot reports (Python, JS/TS, infra) |
 | [AGENT_REPAIR_LOOP.md](AGENT_REPAIR_LOOP.md) | Counterexample-to-repair workflow for MCP agents |
 | [benchmarks/adoption-summary.json](benchmarks/adoption-summary.json) | Machine-readable adoption metrics (see [BENCHMARK.md](BENCHMARK.md) for field-name notes) |
@@ -61,6 +73,9 @@ Use this index as the canonical entry point. Each guide covers one topic; cross-
 | [THREAT_MODEL.md](THREAT_MODEL.md) | Threat model |
 | [ADAPTER_CONTRACT.md](ADAPTER_CONTRACT.md) | Backend adapter contract |
 | [ROADMAP.md](ROADMAP.md) | Release history and planned work |
+| [RTK_CONCRETE_REFINEMENT.md](RTK_CONCRETE_REFINEMENT.md) | Research bridge from abstract evidence transport to OVK guarantee/evidence reuse |
+| [RTK_CONFIRMATORY_EVALUATION.md](RTK_CONFIRMATORY_EVALUATION.md) | Independent-oracle protocol for a real evidence-transport test |
+| [RTK_ECONOMIC_MEASUREMENT.md](RTK_ECONOMIC_MEASUREMENT.md) | Paired cost measurement for reuse, revalidation, and repair |
 
 ## Reference
 

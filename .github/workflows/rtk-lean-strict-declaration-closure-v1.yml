@@ -1,0 +1,1344 @@
+name: RTK Lean bounded strict declaration closure development
+
+on:
+  pull_request:
+    branches:
+      - research/rtk-lean-expression-support-crosscheck-v1
+    paths:
+      - .github/workflows/rtk-lean-strict-declaration-closure-v1.yml
+      - experiments/rtk/lean_native_support_footer.lean.txt
+      - experiments/rtk/lean_native_support_projection.py
+      - experiments/rtk/lean_imported_proofrefs_v1.py
+      - experiments/rtk/lean_dual_installed_env_v1.py
+      - experiments/rtk/lean_imported_drift_fixtures_v1/**
+      - experiments/rtk/lean_structural_expr_probe_v1.lean.txt
+      - experiments/rtk/lean_structural_expr_v1.py
+      - tests/test_rtk_lean_structural_expr_v1.py
+      - experiments/rtk/lean_native_preoracle_envelope_v1.py
+      - experiments/rtk/lean_expr_decoder_roundtrip_v1.lean.txt
+      - experiments/rtk/lean_expr_roundtrip_v1.py
+      - experiments/rtk/lean_second_process_source_v1.py
+      - experiments/rtk/lean_second_process_driver_v1.lean.txt
+      - experiments/rtk/lean_second_process_witness_v1.py
+      - experiments/rtk/lean_axiom_dependency_probe_v1.lean.txt
+      - experiments/rtk/lean_axiom_support_v1.py
+      - experiments/rtk/lean_strict_decl_closure_v1.lean.txt
+      - experiments/rtk/lean_strict_decl_closure_v1.py
+      - experiments/rtk/lean_historical_target_oracle_v1.py
+      - experiments/rtk/lean_preoracle_byte_identity_v1.py
+      - tests/test_rtk_lean_preoracle_byte_identity_v1.py
+      - docs/RTK_LEAN_LOCAL_DECLARATION_SCOPE_V1.md
+      - docs/RTK_RESTRICTED_SUPPORT_MODEL_V1.md
+      - experiments/rtk/lean_restricted_support_model_v1.lean.txt
+      - experiments/rtk/lean_native_kernel_header_v1.lean.txt
+      - docs/RTK_NATIVE_KERNEL_HEADER_V1.md
+      - docs/RTK_LEAN_ZERO_TRUST_QUALIFICATION_V1.md
+      - docs/RTK_LEAN_AXIOM_FREE_PREORACLE_V1.md
+      - docs/RTK_LEAN_EXPR_NATIVE_PARITY_V1.md
+      - experiments/rtk/lean_actual_kernel_context_identity_v1.lean.txt
+      - docs/RTK_ACTUAL_KERNEL_IDENTITY_BOUNDARY_V1.md
+      - experiments/rtk/lean_native_expr_reference_probe_v1.lean.txt
+      - experiments/rtk/lean_native_expr_reference_v1.py
+      - experiments/rtk/lean_trust_zero_receipt_v1.py
+      - tests/test_rtk_lean_trust_zero_receipt_v1.py
+      - experiments/rtk/lean_historical_target_replay_v1.lean.txt
+      - tests/test_rtk_lean_historical_target_oracle_v1.py
+      - tests/test_rtk_lean_strict_decl_closure_v1.py
+      - tests/test_rtk_lean_axiom_support_v1.py
+      - tests/test_rtk_lean_second_process_v1.py
+      - tests/test_rtk_lean_expr_roundtrip_v1.py
+      - tests/test_rtk_lean_native_preoracle_envelope_v1.py
+      - tests/test_rtk_lean_dual_installed_env_v1.py
+      - docs/RTK_LEAN_OLEAN_PROOFREFS_V1_DEVELOPMENT.md
+      - tests/test_rtk_lean_imported_proofrefs_v1.py
+      - experiments/rtk/lean_context_drift_fixtures_v1/**
+  push:
+    branches:
+      - research/rtk-lean-actual-kernel-identity-bridge-v1
+    paths:
+      - .github/workflows/rtk-lean-strict-declaration-closure-v1.yml
+      - experiments/rtk/lean_native_support_footer.lean.txt
+      - experiments/rtk/lean_native_support_projection.py
+      - experiments/rtk/lean_imported_proofrefs_v1.py
+      - experiments/rtk/lean_dual_installed_env_v1.py
+      - experiments/rtk/lean_imported_drift_fixtures_v1/**
+      - experiments/rtk/lean_structural_expr_probe_v1.lean.txt
+      - experiments/rtk/lean_structural_expr_v1.py
+      - tests/test_rtk_lean_structural_expr_v1.py
+      - experiments/rtk/lean_native_preoracle_envelope_v1.py
+      - experiments/rtk/lean_expr_decoder_roundtrip_v1.lean.txt
+      - experiments/rtk/lean_expr_roundtrip_v1.py
+      - experiments/rtk/lean_second_process_source_v1.py
+      - experiments/rtk/lean_second_process_driver_v1.lean.txt
+      - experiments/rtk/lean_second_process_witness_v1.py
+      - experiments/rtk/lean_axiom_dependency_probe_v1.lean.txt
+      - experiments/rtk/lean_axiom_support_v1.py
+      - experiments/rtk/lean_strict_decl_closure_v1.lean.txt
+      - experiments/rtk/lean_strict_decl_closure_v1.py
+      - experiments/rtk/lean_historical_target_oracle_v1.py
+      - experiments/rtk/lean_preoracle_byte_identity_v1.py
+      - tests/test_rtk_lean_preoracle_byte_identity_v1.py
+      - docs/RTK_LEAN_LOCAL_DECLARATION_SCOPE_V1.md
+      - docs/RTK_RESTRICTED_SUPPORT_MODEL_V1.md
+      - experiments/rtk/lean_restricted_support_model_v1.lean.txt
+      - experiments/rtk/lean_native_kernel_header_v1.lean.txt
+      - docs/RTK_NATIVE_KERNEL_HEADER_V1.md
+      - docs/RTK_LEAN_ZERO_TRUST_QUALIFICATION_V1.md
+      - docs/RTK_LEAN_AXIOM_FREE_PREORACLE_V1.md
+      - docs/RTK_LEAN_EXPR_NATIVE_PARITY_V1.md
+      - experiments/rtk/lean_actual_kernel_context_identity_v1.lean.txt
+      - docs/RTK_ACTUAL_KERNEL_IDENTITY_BOUNDARY_V1.md
+      - experiments/rtk/lean_native_expr_reference_probe_v1.lean.txt
+      - experiments/rtk/lean_native_expr_reference_v1.py
+      - experiments/rtk/lean_trust_zero_receipt_v1.py
+      - tests/test_rtk_lean_trust_zero_receipt_v1.py
+      - experiments/rtk/lean_historical_target_replay_v1.lean.txt
+      - tests/test_rtk_lean_historical_target_oracle_v1.py
+      - tests/test_rtk_lean_strict_decl_closure_v1.py
+      - tests/test_rtk_lean_axiom_support_v1.py
+      - tests/test_rtk_lean_second_process_v1.py
+      - tests/test_rtk_lean_expr_roundtrip_v1.py
+      - tests/test_rtk_lean_native_preoracle_envelope_v1.py
+      - tests/test_rtk_lean_dual_installed_env_v1.py
+      - docs/RTK_LEAN_OLEAN_PROOFREFS_V1_DEVELOPMENT.md
+      - tests/test_rtk_lean_imported_proofrefs_v1.py
+      - experiments/rtk/lean_context_drift_fixtures_v1/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  development_preoracle_context_only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout exact source revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Provision two distinct pinned Lean installations
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
+            https://github.com/leanprover/elan/releases/download/v4.2.3/elan-x86_64-unknown-linux-gnu.tar.gz \
+            --output "$RUNNER_TEMP/elan.tar.gz"
+          echo 'df0b2b3a439961ffcbb3985214365ffe40f49bc871df04dff268c7d8e21ca8b2  '"$RUNNER_TEMP"'/elan.tar.gz' | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/elan.tar.gz" -C "$RUNNER_TEMP" elan-init
+          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
+          for SIDE in source target; do
+            export ELAN_HOME="$RUNNER_TEMP/rtk-lean-$SIDE-install"
+            "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:v4.14.0
+            "$HOME/.elan/bin/elan" default leanprover/lean4:v4.14.0
+            LEAN_BINARY="$("$HOME/.elan/bin/elan" which lean)"
+            "$LEAN_BINARY" --version
+            test "$(sha256sum "$LEAN_BINARY" | cut -d ' ' -f 1)" = \
+              "eacf754d25ae86ea076882a34b9444f2485659d9df4266b821443b28ca95a215"
+            test -f "$(dirname "$(dirname "$LEAN_BINARY")")/lib/lean/Init/Prelude.olean"
+            if [ "$SIDE" = source ]; then
+              echo "RTK_SOURCE_LEAN=$LEAN_BINARY" >> "$GITHUB_ENV"
+              echo "RTK_SOURCE_ROOT=$(dirname "$(dirname "$LEAN_BINARY")")" >> "$GITHUB_ENV"
+              SOURCE_LEAN="$LEAN_BINARY"
+            else
+              echo "RTK_TARGET_LEAN=$LEAN_BINARY" >> "$GITHUB_ENV"
+              echo "RTK_TARGET_ROOT=$(dirname "$(dirname "$LEAN_BINARY")")" >> "$GITHUB_ENV"
+              test "$SOURCE_LEAN" != "$LEAN_BINARY"
+              test "$(stat -Lc '%d:%i' "$SOURCE_LEAN")" != \
+                "$(stat -Lc '%d:%i' "$LEAN_BINARY")"
+            fi
+          done
+          echo "TWO_DISTINCT_PINNED_LEAN_INSTALLATIONS_PROVISIONED"
+
+      - name: Kernel-check bounded support-preservation model (not Lean kernel transport)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp experiments/rtk/lean_restricted_support_model_v1.lean.txt \
+            "$RUNNER_TEMP/rtk_restricted_support_model_v1.lean"
+          "$RTK_SOURCE_LEAN" "$RUNNER_TEMP/rtk_restricted_support_model_v1.lean" \
+            | tee "$RUNNER_TEMP/rtk_restricted_support_model_v1.native.log"
+          test ! -s "$RUNNER_TEMP/rtk_restricted_support_model_v1.native.log"
+          echo "RESTRICTED_MODEL_PRESERVATION_THEOREM_KERNEL_CHECKED_NOT_LEAN_TRANSPORT"
+
+      - name: Kernel-check actual opaque Lean API full-context identity lemmas
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp experiments/rtk/lean_actual_kernel_context_identity_v1.lean.txt \
+            "$RUNNER_TEMP/rtk_actual_kernel_context_identity_v1.lean"
+          "$RTK_SOURCE_LEAN" --trust=0 \
+            "$RUNNER_TEMP/rtk_actual_kernel_context_identity_v1.lean" \
+            | tee "$RUNNER_TEMP/rtk_actual_kernel_context_identity_v1.native.log"
+          test ! -s "$RUNNER_TEMP/rtk_actual_kernel_context_identity_v1.native.log"
+          echo "ACTUAL_KERNEL_CHECK_CONTEXT_IDENTITY_THEOREM_PROVED_FULL_ENV_PREMISE_UNDISCHARGED"
+
+      - name: Compile and compare imported module equal-content baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          FIX=experiments/rtk/lean_imported_drift_fixtures_v1
+          mkdir -p "$ROOT" "$GITHUB_WORKSPACE/.rtk-imported-build"
+          MODULE_SOURCE="$GITHUB_WORKSPACE/.rtk-imported-build/RTKSemanticSupport.lean"
+          cp "$FIX/source_support.lean.txt" "$MODULE_SOURCE"
+          cp "$MODULE_SOURCE" "$ROOT/equal_content_support.lean.txt"
+          "$RTK_SOURCE_LEAN" -o "$RTK_SOURCE_ROOT/lib/lean/RTKSemanticSupport.olean" \
+            "$MODULE_SOURCE"
+          "$RTK_TARGET_LEAN" -o "$RTK_TARGET_ROOT/lib/lean/RTKSemanticSupport.olean" \
+            "$MODULE_SOURCE"
+          SOURCE_OLEAN="$RTK_SOURCE_ROOT/lib/lean/RTKSemanticSupport.olean"
+          TARGET_OLEAN="$RTK_TARGET_ROOT/lib/lean/RTKSemanticSupport.olean"
+          SOURCE_HASH="$(sha256sum "$SOURCE_OLEAN" | cut -d ' ' -f 1)"
+          TARGET_CONTROL_HASH="$(sha256sum "$TARGET_OLEAN" | cut -d ' ' -f 1)"
+          test "$SOURCE_HASH" = "$TARGET_CONTROL_HASH"
+          cp "$FIX/target_support.lean.txt" "$MODULE_SOURCE"
+          cp "$MODULE_SOURCE" "$ROOT/changed_content_support.lean.txt"
+          "$RTK_TARGET_LEAN" -o "$TARGET_OLEAN" "$MODULE_SOURCE"
+          TARGET_DRIFT_HASH="$(sha256sum "$TARGET_OLEAN" | cut -d ' ' -f 1)"
+          test "$SOURCE_HASH" != "$TARGET_DRIFT_HASH"
+          python - "$ROOT" "$SOURCE_HASH" "$TARGET_CONTROL_HASH" "$TARGET_DRIFT_HASH" <<'PY'
+          import json
+          import pathlib
+          import sys
+          root = pathlib.Path(sys.argv[1])
+          record = {
+              "schema_version": "rtk.imported_module_control.v1-development",
+              "module": "RTKSemanticSupport",
+              "source_and_target_equal_content_control_sha256": sys.argv[2],
+              "target_equal_content_control_sha256": sys.argv[3],
+              "target_changed_semantics_sha256": sys.argv[4],
+              "equal_content_byte_reproducible": sys.argv[2] == sys.argv[3],
+              "changed_definition_olean_bytes_differ": sys.argv[2] != sys.argv[4],
+              "built_with_separate_installed_lean_roots": True,
+              "transport_soundness_proved": False,
+          }
+          (root / "imported_semantic_drift_build_control.json").write_text(
+              json.dumps(record, sort_keys=True, indent=2) + "\n"
+          )
+          print("IMPORTED_OLEAN_EQUAL_CONTENT_CONTROL_AND_DRIFT_CONFIRMED")
+          PY
+
+      - name: Inspect checked source proof and unproved imported target goal
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          FIX=experiments/rtk/lean_imported_drift_fixtures_v1
+          NATIVE_FIX=experiments/rtk/lean_context_drift_fixtures_v1
+          FOOTER=experiments/rtk/lean_native_support_footer.lean.txt
+          {
+            printf 'import Lean\nimport RTKSemanticSupport\n'
+            cat "$FIX/theorem_declaration.lean.txt"
+            cat "$NATIVE_FIX/historical_proof.term.txt"
+            printf '\n'
+            cat "$FOOTER"
+          } > "$ROOT/source.lean"
+          python - "$FIX/target_unproved_claim.lean.txt" "$FOOTER" "$ROOT/target_goal.lean" <<'PY'
+          import pathlib
+          import sys
+          claim = pathlib.Path(sys.argv[1]).read_bytes()
+          footer = pathlib.Path(sys.argv[2]).read_text()
+          source_name = "let root : Name := `historical_claim"
+          target_name = "let root : Name := `rtk_unproven_target_claim"
+          assert footer.count(source_name) == 1
+          assert claim.count(b"axiom rtk_unproven_target_claim ") == 1
+          assert b"theorem" not in claim and b"Nat.zero_add" not in claim
+          content = (
+              b"import Lean\nimport RTKSemanticSupport\n" + claim + b"\n"
+              + footer.replace(source_name, target_name).encode()
+          )
+          pathlib.Path(sys.argv[3]).write_bytes(content)
+          PY
+          "$RTK_SOURCE_LEAN" "$ROOT/source.lean" | tee "$ROOT/source.native.log"
+          "$RTK_TARGET_LEAN" "$ROOT/target_goal.lean" | tee "$ROOT/target_goal.native.log"
+          cat > "$ROOT/inspect_imported_op.lean.txt" <<'LEAN'
+          open Lean Elab Command
+          run_cmd do
+            let env ← getEnv
+            let some (.defnInfo info) := env.find? `op
+              | throwError "RTK_IMPORTED_OP_DEFINITION_UNAVAILABLE"
+            logInfo m!"RTK_IMPORTED_OP_JSON={Json.compress (Json.mkObj [
+              ("type_repr", Json.str (toString (repr info.type))),
+              ("value_repr", Json.str (toString (repr info.value)))
+            ])}"
+          LEAN
+          cat "$ROOT/inspect_imported_op.lean.txt" >> "$ROOT/source.lean"
+          cat "$ROOT/inspect_imported_op.lean.txt" >> "$ROOT/target_goal.lean"
+          "$RTK_SOURCE_LEAN" "$ROOT/source.lean" | tee "$ROOT/source_with_op.native.log"
+          "$RTK_TARGET_LEAN" "$ROOT/target_goal.lean" | tee "$ROOT/target_with_op.native.log"
+
+      - name: Seal pre-oracle module-byte and proof-reference observations
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          python -m experiments.rtk.lean_imported_proofrefs_v1 \
+            --make-footer-from-source-log "$ROOT/source.native.log" \
+            --footer-output "$ROOT/source_oldproof_references.lean.txt"
+          cp "$ROOT/source.lean" "$ROOT/source_refs.lean"
+          cp "$ROOT/target_goal.lean" "$ROOT/target_refs.lean"
+          cat "$ROOT/source_oldproof_references.lean.txt" >> "$ROOT/source_refs.lean"
+          cat "$ROOT/source_oldproof_references.lean.txt" >> "$ROOT/target_refs.lean"
+          "$RTK_SOURCE_LEAN" "$ROOT/source_refs.lean" | tee "$ROOT/source_refs.native.log"
+          "$RTK_TARGET_LEAN" "$ROOT/target_refs.lean" | tee "$ROOT/target_refs.native.log"
+          python -m experiments.rtk.lean_dual_installed_env_v1 \
+            --source-native-log "$ROOT/source.native.log" \
+            --source-refs-log "$ROOT/source_refs.native.log" \
+            --target-refs-log "$ROOT/target_refs.native.log" \
+            --target-unproved-goal-log "$ROOT/target_goal.native.log" \
+            --source-root "$RTK_SOURCE_ROOT" \
+            --target-root "$RTK_TARGET_ROOT" \
+            --source-lean "$RTK_SOURCE_LEAN" \
+            --target-lean "$RTK_TARGET_LEAN" \
+            --output "$ROOT/imported_semantic_drift_preoracle.json"
+          python - "$ROOT" <<'PY'
+          import json
+          import pathlib
+          import sys
+          root = pathlib.Path(sys.argv[1])
+          record = json.loads((root / "imported_semantic_drift_preoracle.json").read_text())
+          assert record["environment_byte_comparison"] == "DRIFT_DETECTED"
+          assert record["changed_module_bytes"] == ["RTKSemanticSupport"]
+          assert record["source_only_modules"] == []
+          assert record["target_only_modules"] == []
+          assert record["old_proof_reference_differences"] == []
+          assert record["old_proof_reference_count"] >= 4
+          assert record["transport_applicability"] == "UNDETERMINED"
+          assert record["historical_proof_replayed_on_target"] is False
+          assert record["target_claim_established"] is False
+          observations = {}
+          for side in ("source", "target"):
+              log = (root / f"{side}_with_op.native.log").read_text()
+              matches = [
+                  line.split("RTK_IMPORTED_OP_JSON=", 1)[1]
+                  for line in log.splitlines()
+                  if "RTK_IMPORTED_OP_JSON=" in line
+              ]
+              assert len(matches) == 1, (side, log[-1000:])
+              observations[side] = json.loads(matches[0])
+          assert observations["source"]["type_repr"] == observations["target"]["type_repr"]
+          assert observations["source"]["value_repr"] != observations["target"]["value_repr"]
+          (root / "imported_definition_native_drift.json").write_text(
+              json.dumps({
+                  "source": observations["source"],
+                  "target": observations["target"],
+                  "same_native_declaration_type": True,
+                  "different_native_definition_values": True,
+                  "target_oldproof_replay_executed_at_this_phase": False,
+                  "development_only": True,
+              }, sort_keys=True, indent=2) + "\n"
+          )
+          print("IMPORTED_SEMANTIC_DRIFT_PREORACLE_CONTROL_PASS")
+          PY
+
+      - name: Serialize checked source proof AST and unproved target goal AST
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          FOOTER="experiments/rtk/lean_structural_expr_probe_v1.lean.txt"
+          test -s "$ROOT/imported_semantic_drift_preoracle.json"
+          test -s "$ROOT/imported_definition_native_drift.json"
+          cp "$ROOT/source.lean" "$ROOT/source_structural.lean"
+          cp "$ROOT/target_goal.lean" "$ROOT/target_structural.lean"
+          cat "$FOOTER" >> "$ROOT/source_structural.lean"
+          python - "$FOOTER" "$ROOT/target_structural.lean" <<'PY'
+          import pathlib
+          import sys
+          footer = pathlib.Path(sys.argv[1]).read_text()
+          old = "let root : Name := `historical_claim"
+          new = "let root : Name := `rtk_unproven_target_claim"
+          assert footer.count(old) == 1
+          destination = pathlib.Path(sys.argv[2])
+          with destination.open("a", encoding="utf-8") as output:
+              output.write(footer.replace(old, new))
+          PY
+          "$RTK_SOURCE_LEAN" "$ROOT/source_structural.lean" \
+            | tee "$ROOT/source_structural.native.log"
+          "$RTK_TARGET_LEAN" "$ROOT/target_structural.lean" \
+            | tee "$ROOT/target_structural.native.log"
+          python -m experiments.rtk.lean_structural_expr_v1 \
+            --source-native-log "$ROOT/source_structural.native.log" \
+            --target-native-log "$ROOT/target_structural.native.log" \
+            --output "$ROOT/structural_imported_expr_drift.json"
+          python - "$ROOT/structural_imported_expr_drift.json" <<'PY'
+          import json
+          import pathlib
+          import sys
+          record = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          assert record["statement_structural_ast_identical"] is True
+          assert record["imported_definition_structural_drift"] is True
+          assert record["source_op_type_ast_sha256"] == record["target_op_type_ast_sha256"]
+          assert record["source_op_value_ast_sha256"] != record["target_op_value_ast_sha256"]
+          assert record["target_claim_established"] is False
+          assert record["target_historical_proof_replayed"] is False
+          assert record["transport_applicability"] == "UNDETERMINED"
+          print("LEAN_STRUCTURAL_EXPR_AST_DRIFT_NATIVE_PASS")
+          PY
+
+      - name: Decode and kernel-check actual source proof Expr; inspect only unproved target
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          FOOTER="experiments/rtk/lean_expr_decoder_roundtrip_v1.lean.txt"
+          test -s "$ROOT/structural_imported_expr_drift.json"
+          cp "$ROOT/source_structural.lean" "$ROOT/source_roundtrip.lean"
+          cp "$ROOT/target_structural.lean" "$ROOT/target_roundtrip.lean"
+          cat "$FOOTER" >> "$ROOT/source_roundtrip.lean"
+          python - "$FOOTER" "$ROOT/target_roundtrip.lean" <<'PY'
+          import pathlib
+          import sys
+          footer = pathlib.Path(sys.argv[1]).read_text()
+          old = "let root : Name := `historical_claim"
+          new = "let root : Name := `rtk_unproven_target_claim"
+          assert footer.count(old) == 1
+          with pathlib.Path(sys.argv[2]).open("a", encoding="utf-8") as stream:
+              stream.write(footer.replace(old, new))
+          PY
+          "$RTK_SOURCE_LEAN" "$ROOT/source_roundtrip.lean" \
+            | tee "$ROOT/source_roundtrip.native.log"
+          "$RTK_TARGET_LEAN" "$ROOT/target_roundtrip.lean" \
+            | tee "$ROOT/target_roundtrip.native.log"
+          python -m experiments.rtk.lean_expr_roundtrip_v1 \
+            --source-roundtrip-log "$ROOT/source_roundtrip.native.log" \
+            --target-roundtrip-log "$ROOT/target_roundtrip.native.log" \
+            --source-structural-log "$ROOT/source_structural.native.log" \
+            --target-structural-log "$ROOT/target_structural.native.log" \
+            --output "$ROOT/native_decoder_roundtrip_development.json"
+          python - "$ROOT/native_decoder_roundtrip_development.json" <<'PY'
+          import json
+          import pathlib
+          import sys
+          result = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          assert result["native_decode_encode_roundtrip_verified"] is True
+          assert result["native_source_decoded_proof_kernel_checked"] is True
+          assert result["target_unproved_goal_roundtrip_verified"] is True
+          assert result["source_claim_type_ast_sha256"] == result["target_claim_type_ast_sha256"]
+          assert result["source_imported_op_ast_sha256"] != result["target_imported_op_ast_sha256"]
+          assert result["native_decoder_formally_verified"] is False
+          assert result["target_old_proof_replayed"] is False
+          assert result["target_claim_established"] is False
+          assert result["historical_transport_applicability"] == "UNDETERMINED"
+          assert result["reliance_authorization"] is False
+          print("LEAN_NATIVE_EXPR_DECODE_KERNEL_ROUNDTRIP_DEVELOPMENT_PASS")
+          PY
+
+      - name: Bind exact native logs, AST identities and installed module inventories
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          PROOF="experiments/rtk/lean_context_drift_fixtures_v1/historical_proof.term.txt"
+          python -m experiments.rtk.lean_native_preoracle_envelope_v1 \
+            --environment "$ROOT/imported_semantic_drift_preoracle.json" \
+            --structural "$ROOT/structural_imported_expr_drift.json" \
+            --source-native-log "$ROOT/source.native.log" \
+            --source-reference-log "$ROOT/source_refs.native.log" \
+            --target-reference-log "$ROOT/target_refs.native.log" \
+            --target-unproved-goal-log "$ROOT/target_goal.native.log" \
+            --source-structural-log "$ROOT/source_structural.native.log" \
+            --target-structural-log "$ROOT/target_structural.native.log" \
+            --historical-proof-source "$PROOF" \
+            --source-checked-input "$ROOT/source.lean" \
+            --target-unproved-checked-input "$ROOT/target_goal.lean" \
+            --output "$ROOT/strict_preoracle_native_evidence_envelope.json"
+          python - "$ROOT/strict_preoracle_native_evidence_envelope.json" <<'PY'
+          import json
+          import pathlib
+          import sys
+          evidence = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          assert evidence["changed_imported_module_bytes"] == ["RTKSemanticSupport"]
+          assert len(evidence["source_exact_checked_input_sha256"]) == 64
+          assert len(evidence["target_unproved_exact_checked_input_sha256"]) == 64
+          assert evidence["source_exact_checked_input_sha256"] != (
+              evidence["target_unproved_exact_checked_input_sha256"]
+          )
+          assert evidence["imported_definition_structurally_changed"] is True
+          assert evidence["conservative_action"] == "REVALIDATION_REQUIRED"
+          assert evidence["historical_evidence_applicability"] == "UNDETERMINED"
+          assert evidence["complete_semantic_support_established"] is False
+          assert evidence["independent_runner_attestation_verified"] is False
+          assert evidence["native_expr_decoder_roundtrip_verified"] is False
+          assert evidence["target_historical_proof_replay_executed"] is False
+          assert evidence["target_claim_established"] is False
+          assert evidence["reliance_authorization"] is False
+          print("STRICT_NATIVE_EVIDENCE_ENVELOPE_NO_FALSE_VALID_PASS")
+          PY
+
+      - name: Export checked source proof and claim as serialized AST bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          BASE="$GITHUB_WORKSPACE/.rtk-imported-build"
+          python -m experiments.rtk.lean_second_process_source_v1 \
+            --source-structural-log "$ROOT/source_structural.native.log" \
+            --native-envelope "$ROOT/strict_preoracle_native_evidence_envelope.json" \
+            --source-checked-input "$ROOT/source.lean" \
+            --encoder-source "experiments/rtk/lean_structural_expr_probe_v1.lean.txt" \
+            --decoder-source "experiments/rtk/lean_expr_decoder_roundtrip_v1.lean.txt" \
+            --driver-source "experiments/rtk/lean_second_process_driver_v1.lean.txt" \
+            --payload-output "$BASE/rtk_source_proof_payload.json" \
+            --lean-driver-output "$BASE/RTKSourceSerializedRecheck.lean" \
+            --manifest-output "$ROOT/source_serialized_export_manifest.json"
+          cp "$BASE/rtk_source_proof_payload.json" "$ROOT/rtk_source_proof_payload.json"
+          cp "$BASE/RTKSourceSerializedRecheck.lean" "$ROOT/RTKSourceSerializedRecheck.lean"
+          test "$(grep -c 'theorem historical_claim ' "$BASE/RTKSourceSerializedRecheck.lean" || true)" -eq 0
+          test "$(grep -c 'axiom rtk_unproven_target_claim ' "$BASE/RTKSourceSerializedRecheck.lean" || true)" -eq 0
+
+      - name: New Lean invocation independently type-checks serialized source proof against claim
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          BASE="$GITHUB_WORKSPACE/.rtk-imported-build"
+          test -s "$ROOT/source_serialized_export_manifest.json"
+          "$RTK_SOURCE_LEAN" "$BASE/RTKSourceSerializedRecheck.lean" \
+            | tee "$ROOT/second_process_source.native.log"
+          python -m experiments.rtk.lean_second_process_witness_v1 \
+            --payload "$BASE/rtk_source_proof_payload.json" \
+            --manifest "$ROOT/source_serialized_export_manifest.json" \
+            --native-log "$ROOT/second_process_source.native.log" \
+            --lean-driver "$BASE/RTKSourceSerializedRecheck.lean" \
+            --output "$ROOT/second_process_checked_source_claim.json"
+          python - "$ROOT/second_process_checked_source_claim.json" <<'PY'
+          import json
+          import pathlib
+          import sys
+          p = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          assert p["separate_process_native_source_proof_type_checked"] is True
+          assert p["native_source_proof_type_matches_serialized_claim"] is True
+          assert p["historical_theorem_not_in_new_environment"] is True
+          assert p["target_historical_proof_replayed"] is False
+          assert p["target_claim_established"] is False
+          assert p["independent_native_process_attestation_verified"] is False
+          assert p["complete_semantic_support_proved"] is False
+          assert p["target_transport_applicability"] == "UNDETERMINED"
+          assert p["reliance_authorization"] is False
+          print("SECOND_PROCESS_SERIALIZED_SOURCE_PROOF_CLAIM_VERIFIED")
+          PY
+
+      - name: Reject changed serialized claim and changed proof in fresh processes
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          BASE="$GITHUB_WORKSPACE/.rtk-imported-build"
+          PAYLOAD="$BASE/rtk_source_proof_payload.json"
+          cp "$PAYLOAD" "$ROOT/original_source_payload.json"
+          for FIELD in claim proof; do
+            python - "$ROOT/original_source_payload.json" "$PAYLOAD" "$FIELD" <<'PY'
+          import json
+          import pathlib
+          import sys
+          value = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          if sys.argv[3] == "claim":
+              value["claim_ast"] = ["sort", ["zero"]]
+          else:
+              value["proof_ast"] = ["natVal", 0]
+          pathlib.Path(sys.argv[2]).write_text(
+              json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n"
+          )
+          PY
+            set +e
+            "$RTK_SOURCE_LEAN" "$BASE/RTKSourceSerializedRecheck.lean" \
+              > "$ROOT/negative_${FIELD}.native.log" 2>&1
+            STATUS=$?
+            set -e
+            test "$STATUS" -ne 0
+            grep -Eq 'RTK_SECOND_PROCESS_(CHECKED_CLAIM_TYPE_MISMATCH|SOURCE_PROOF_KERNEL_REJECTED)' \
+              "$ROOT/negative_${FIELD}.native.log"
+            echo "SECOND_PROCESS_TAMPERED_${FIELD}_REJECTED"
+          done
+          cp "$ROOT/original_source_payload.json" "$PAYLOAD"
+          cmp "$ROOT/original_source_payload.json" "$PAYLOAD"
+
+      - name: Observe source proof and baseline unproved target axiom dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          SCRIPT=experiments/rtk/lean_axiom_dependency_probe_v1.lean.txt
+          cp "$ROOT/source.lean" "$ROOT/source_axioms.lean"
+          cp "$ROOT/target_goal.lean" "$ROOT/target_axioms.lean"
+          cat "$SCRIPT" >> "$ROOT/source_axioms.lean"
+          python - "$SCRIPT" "$ROOT/target_axioms.lean" <<'PY'
+          import pathlib
+          import sys
+
+          footer = pathlib.Path(sys.argv[1]).read_text()
+          old = "let root : Name := `historical_claim"
+          new = "let root : Name := `rtk_unproven_target_claim"
+          assert footer.count(old) == 1
+          with pathlib.Path(sys.argv[2]).open("a", encoding="utf-8") as out:
+              out.write(footer.replace(old, new))
+          PY
+          "$RTK_SOURCE_LEAN" "$ROOT/source_axioms.lean" \
+            | tee "$ROOT/source_axioms.native.log"
+          "$RTK_TARGET_LEAN" "$ROOT/target_axioms.lean" \
+            | tee "$ROOT/target_axioms.native.log"
+
+      - name: Close native source theorem and baseline target declaration reference graphs
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          STRICT=experiments/rtk/lean_strict_decl_closure_v1.lean.txt
+          test -s "$ROOT/source_axioms.native.log"
+          test -s "$ROOT/target_axioms.native.log"
+          cp "$ROOT/source.lean" "$ROOT/source_strict_closure.lean"
+          cp "$ROOT/target_goal.lean" "$ROOT/target_strict_closure.lean"
+          cat "$STRICT" >> "$ROOT/source_strict_closure.lean"
+          python - "$STRICT" "$ROOT/target_strict_closure.lean" <<'PY'
+          import pathlib
+          import sys
+
+          footer = pathlib.Path(sys.argv[1]).read_text()
+          old = "let root : Name := `historical_claim"
+          new = "let root : Name := `rtk_unproven_target_claim"
+          assert footer.count(old) == 1
+          with pathlib.Path(sys.argv[2]).open("a", encoding="utf-8") as target:
+              target.write(footer.replace(old, new))
+          PY
+          "$RTK_SOURCE_LEAN" "$ROOT/source_strict_closure.lean" \
+            | tee "$ROOT/source_strict_closure.native.log"
+          "$RTK_TARGET_LEAN" "$ROOT/target_strict_closure.lean" \
+            | tee "$ROOT/target_strict_closure.native.log"
+          echo "SOURCE_AND_BASELINE_TARGET_NATIVE_STRICT_CLOSURE_OBSERVED"
+
+      - name: Introduce one target-only imported axiom without target proof replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          BASE="$GITHUB_WORKSPACE/.rtk-imported-build"
+          MODULE="$BASE/RTKSemanticSupport.lean"
+          cat > "$MODULE" <<'LEAN'
+          axiom rtkExternal (n : Nat) : Nat
+          noncomputable def op (n : Nat) : Nat := rtkExternal n
+          LEAN
+          cp "$MODULE" "$ROOT/target_axiom_injected_imported_module.lean.txt"
+          "$RTK_TARGET_LEAN" -o "$RTK_TARGET_ROOT/lib/lean/RTKSemanticSupport.olean" \
+            "$MODULE"
+          "$RTK_TARGET_LEAN" "$ROOT/target_axioms.lean" \
+            | tee "$ROOT/target_axiom_injected.native.log"
+          python -m experiments.rtk.lean_axiom_support_v1 \
+            --source-log "$ROOT/source_axioms.native.log" \
+            --target-log "$ROOT/target_axioms.native.log" \
+            --changed-target-log "$ROOT/target_axiom_injected.native.log" \
+            --prior-environment "$ROOT/imported_semantic_drift_preoracle.json" \
+            --output "$ROOT/axiom_support_delta_development.json"
+          python - "$ROOT/axiom_support_delta_development.json" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          record = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          assert "rtkExternal" in record["injected_axioms"]
+          assert record["target_introduced_axiom_provenance_recorded"] is True
+          assert record["source_proof_axiom_observation_present"] is True
+          assert record["conservative_action"] == "REVALIDATION_REQUIRED"
+          assert record["historical_evidence_applicability"] == "UNDETERMINED"
+          assert record["trusted_axiom_policy_authenticated"] is False
+          assert record["transitive_semantic_closure_proved"] is False
+          assert record["target_historical_proof_replayed"] is False
+          assert record["target_goal_established"] is False
+          assert record["reliance_authorization"] is False
+          print("TARGET_IMPORTED_AXIOM_DELTA_DETECTED_NO_TRANSPORT_AUTHORIZATION")
+          PY
+
+      - name: Validate target-only axiom delta in complete bounded native reference graphs
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          "$RTK_TARGET_LEAN" "$ROOT/target_strict_closure.lean" \
+            | tee "$ROOT/target_injected_strict_closure.native.log"
+          python -m experiments.rtk.lean_strict_decl_closure_v1 \
+            --source-log "$ROOT/source_strict_closure.native.log" \
+            --target-log "$ROOT/target_strict_closure.native.log" \
+            --changed-target-log "$ROOT/target_injected_strict_closure.native.log" \
+            --prior-environment "$ROOT/imported_semantic_drift_preoracle.json" \
+            --changed-target-olean "$RTK_TARGET_ROOT/lib/lean/RTKSemanticSupport.olean" \
+            --output "$ROOT/strict_decl_closure_delta_development.json"
+          python - "$ROOT/strict_decl_closure_delta_development.json" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          data = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          assert data["introduced_target_axioms"] == [
+              {"name": "rtkExternal", "module": "RTKSemanticSupport", "kind": "axiom"}
+          ]
+          assert data["strict_reference_relation_graph_closed_for_observed_native_environment"]
+          assert data["missing_decl_and_resource_budget_fail_closed"]
+          assert data["structural_name_identity_used"]
+          assert data["conservative_action"] == "REVALIDATION_REQUIRED"
+          assert data["historical_evidence_applicability"] == "UNDETERMINED"
+          assert data["semantic_support_complete"] is False
+          assert data["policy_and_provenance_authenticated"] is False
+          assert data["target_historical_proof_replayed"] is False
+          assert data["target_claim_established"] is False
+          assert data["reliance_authorization"] is False
+          print(
+              "STRICT_REFERENCE_GRAPH_NODE_COUNTS",
+              data["source_root_node_count"],
+              data["baseline_target_root_node_count"],
+              data["changed_target_root_node_count"],
+          )
+          print("STRICT_LEAN_CLOSURE_NATIVE_DEVELOPMENT_PASS")
+          PY
+
+      - name: Seal strict pre-oracle identity predictions before independent target certificate replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          BASE="$GITHUB_WORKSPACE/.rtk-imported-build"
+          MODULE="$BASE/RTKSemanticSupport.lean"
+          OLEAN="$RTK_TARGET_ROOT/lib/lean/RTKSemanticSupport.olean"
+          FIX=experiments/rtk/lean_imported_drift_fixtures_v1
+          test -s "$ROOT/second_process_checked_source_claim.json"
+          test -s "$ROOT/target_structural.native.log"
+          test ! -e "$ROOT/target_replay_equal.native.log"
+          test ! -e "$ROOT/target_replay_changed.native.log"
+          python -m experiments.rtk.lean_historical_target_oracle_v1 prepare \
+            --source-payload "$BASE/rtk_source_proof_payload.json" \
+            --target-native-log "$ROOT/target_structural.native.log" \
+            --encoder-source experiments/rtk/lean_structural_expr_probe_v1.lean.txt \
+            --decoder-source experiments/rtk/lean_expr_decoder_roundtrip_v1.lean.txt \
+            --driver-source experiments/rtk/lean_historical_target_replay_v1.lean.txt \
+            --target-output "$BASE/rtk_target_claim_payload.json" \
+            --lean-driver-output "$BASE/RTKHistoricalTargetReplay.lean"
+          cp "$BASE/rtk_target_claim_payload.json" "$ROOT/rtk_target_claim_payload.json"
+          cp "$BASE/RTKHistoricalTargetReplay.lean" "$ROOT/RTKHistoricalTargetReplay.lean"
+          cp "$BASE/rtk_source_proof_payload.json" "$ROOT/original_historical_proof_payload.json"
+
+          # Observe the actual source checked-theorem kernel header in a
+          # separate native process. This log is pre-oracle evidence only.
+          cp "$ROOT/source.lean" "$ROOT/source_kernel_header.lean"
+          cat experiments/rtk/lean_native_kernel_header_v1.lean.txt \
+            >> "$ROOT/source_kernel_header.lean"
+          "$RTK_SOURCE_LEAN" "$ROOT/source_kernel_header.lean" \
+            | tee "$ROOT/source_kernel_header.native.log"
+          python - "$ROOT" <<'PY'
+          from pathlib import Path
+          import sys
+          root = Path(sys.argv[1])
+          source = Path("experiments/rtk/lean_native_kernel_header_v1.lean.txt").read_text()
+          old = "let root : Name := `historical_claim"
+          assert source.count(old) == 1
+          target = source.replace(old, "let root : Name := `rtk_unproven_target_claim")
+          (root / "target_kernel_header_footer.lean.txt").write_text(target)
+          PY
+          # This is a direct native Expr.getUsedConstantsAsSet observation,
+          # separate from the structural Expr encoder and graph collector.
+          cp "$ROOT/source.lean" "$ROOT/source_expr_refs.lean"
+          cp "$ROOT/target_goal.lean" "$ROOT/target_expr_refs.lean"
+          cat experiments/rtk/lean_native_expr_reference_probe_v1.lean.txt \
+            >> "$ROOT/source_expr_refs.lean"
+          python - "$ROOT/target_expr_refs.lean" <<'PY'
+          from pathlib import Path
+          import sys
+          footer = Path(
+              "experiments/rtk/lean_native_expr_reference_probe_v1.lean.txt"
+          ).read_text()
+          old = "let root : Name := `historical_claim"
+          assert footer.count(old) == 1
+          with Path(sys.argv[1]).open("a") as output:
+              output.write(footer.replace(
+                  old, "let root : Name := `rtk_unproven_target_claim"
+              ))
+          PY
+          "$RTK_SOURCE_LEAN" "$ROOT/source_expr_refs.lean" \
+            | tee "$ROOT/source_expr_refs.native.log"
+
+          # Prediction source: source-checked proof receipt + exact target
+          # unproved claim + current target natively loaded import inventory.
+          # The old certificate is never replayed during this step.
+          for CONTROL in equal changed; do
+            if [ "$CONTROL" = equal ]; then
+              cp "$FIX/source_support.lean.txt" "$MODULE"
+            else
+              cp "$FIX/target_support.lean.txt" "$MODULE"
+            fi
+            "$RTK_TARGET_LEAN" -o "$OLEAN" "$MODULE"
+            "$RTK_TARGET_LEAN" "$ROOT/target_refs.lean" \
+              | tee "$ROOT/preoracle_target_refs_$CONTROL.native.log"
+            "$RTK_TARGET_LEAN" "$ROOT/target_strict_closure.lean" \
+              | tee "$ROOT/preoracle_target_closure_$CONTROL.native.log"
+            "$RTK_TARGET_LEAN" "$ROOT/target_axioms.lean" \
+              | tee "$ROOT/preoracle_target_axioms_$CONTROL.native.log"
+            "$RTK_TARGET_LEAN" "$ROOT/target_expr_refs.lean" \
+              | tee "$ROOT/preoracle_target_expr_refs_$CONTROL.native.log"
+            cp "$ROOT/target_goal.lean" "$ROOT/target_kernel_header_$CONTROL.lean"
+            cat "$ROOT/target_kernel_header_footer.lean.txt" \
+              >> "$ROOT/target_kernel_header_$CONTROL.lean"
+            "$RTK_TARGET_LEAN" "$ROOT/target_kernel_header_$CONTROL.lean" \
+              | tee "$ROOT/target_kernel_header_$CONTROL.native.log"
+            python -m experiments.rtk.lean_preoracle_byte_identity_v1 \
+              --environment "$ROOT/imported_semantic_drift_preoracle.json" \
+              --source-payload "$BASE/rtk_source_proof_payload.json" \
+              --source-native-witness "$ROOT/second_process_checked_source_claim.json" \
+              --target-payload "$BASE/rtk_target_claim_payload.json" \
+              --target-structural-log "$ROOT/target_structural.native.log" \
+              --target-reference-log "$ROOT/preoracle_target_refs_$CONTROL.native.log" \
+              --source-declaration-closure-log "$ROOT/source_strict_closure.native.log" \
+              --current-target-declaration-closure-log "$ROOT/preoracle_target_closure_$CONTROL.native.log" \
+              --source-axiom-log "$ROOT/source_axioms.native.log" \
+              --current-target-axiom-log "$ROOT/preoracle_target_axioms_$CONTROL.native.log" \
+              --source-structural-log "$ROOT/source_structural.native.log" \
+              --source-native-expr-references-log "$ROOT/source_expr_refs.native.log" \
+              --current-target-native-expr-references-log "$ROOT/preoracle_target_expr_refs_$CONTROL.native.log" \
+              --source-kernel-header-log "$ROOT/source_kernel_header.native.log" \
+              --current-target-kernel-header-log "$ROOT/target_kernel_header_$CONTROL.native.log" \
+              --source-root "$RTK_SOURCE_ROOT" \
+              --target-root "$RTK_TARGET_ROOT" \
+              --source-checker "$RTK_SOURCE_LEAN" \
+              --target-checker "$RTK_TARGET_LEAN" \
+              --output "$ROOT/preoracle_byte_identity_$CONTROL.json"
+          done
+
+          # The pinned Lean CLI uses a nonzero default kernel trust level.
+          # Imported modules are assumed checked, rather than reverified.
+          # Do not produce a reuse candidate from this runtime context.
+          python - "$ROOT" <<'PY'
+          import json
+          import pathlib
+          import sys
+          root = pathlib.Path(sys.argv[1])
+          marker = "RTK_NATIVE_KERNEL_HEADER_JSON="
+          def header(path):
+              lines = [
+                  line.split(marker, 1)[1] for line in path.read_text().splitlines()
+                  if marker in line
+              ]
+              assert len(lines) == 1
+              return json.loads(lines[0])
+          source = header(root / "source_kernel_header.native.log")
+          equal_header = header(root / "target_kernel_header_equal.native.log")
+          changed_header = header(root / "target_kernel_header_changed.native.log")
+          assert source["trust_level"] == 1025
+          assert equal_header["trust_level"] == source["trust_level"]
+          assert changed_header["trust_level"] == source["trust_level"]
+          assert all(x["quotient_initialized"] is True for x in (
+              source, equal_header, changed_header
+          ))
+          print("PINNED_LEAN_NONZERO_TRUST_LEVEL_OBSERVED_REUSE_DISABLED")
+          equal = json.loads((root / "preoracle_byte_identity_equal.json").read_text())
+
+          changed = json.loads((root / "preoracle_byte_identity_changed.json").read_text())
+          assert equal["decision"] == "UNRESOLVED"
+          assert changed["decision"] == "UNRESOLVED"
+          assert equal["reason_codes"] == ["unsupported_nonzero_kernel_trust_level"]
+          assert changed["reason_codes"] == ["unsupported_nonzero_kernel_trust_level"]
+          for record in (equal, changed):
+              assert record["production_reliance_authorization"] is False
+              assert record["target_historical_proof_replayed"] is False
+              assert record["oracle_consulted"] is False
+              assert record["module_semantic_support_complete_proved"] is False
+              assert record["native_import_only_scope_checked"] is False
+              assert record["native_reference_relation_semantic_completeness_proved"] is False
+              assert record["native_kernel_header_supported"] is False
+              assert record["complete_kernel_environment_state_proved"] is False
+          assert equal["historical_certificate_sha256"] == changed["historical_certificate_sha256"]
+          assert equal["target_unproved_claim_payload_sha256"] == changed["target_unproved_claim_payload_sha256"]
+          print("TWO_PREORACLE_PREDICTIONS_COMPUTED_WITHOUT_TARGET_REPLAY")
+          PY
+          sha256sum "$ROOT/preoracle_byte_identity_equal.json" \
+            "$ROOT/preoracle_byte_identity_changed.json" \
+            > "$ROOT/sealed_preoracle_predictions.sha256"
+          sha256sum --check --strict "$ROOT/sealed_preoracle_predictions.sha256"
+          test ! -e "$ROOT/target_replay_equal.native.log"
+          test ! -e "$ROOT/target_replay_changed.native.log"
+          echo "PREORACLE_BYTE_IDENTITY_PREDICTIONS_SEALED_BEFORE_ADJUDICATION"
+
+      - name: Recheck exact source certificate and inspect target contexts with native trust zero
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          BASE="$GITHUB_WORKSPACE/.rtk-imported-build"
+          MODULE="$BASE/RTKSemanticSupport.lean"
+          OLEAN="$RTK_TARGET_ROOT/lib/lean/RTKSemanticSupport.olean"
+          FIX=experiments/rtk/lean_imported_drift_fixtures_v1
+
+          # Zero-trust is a separate native mode. It is not inferred from
+          # source/target default checker outputs or from .olean SHA alone.
+          test -s "$ROOT/sealed_preoracle_predictions.sha256"
+          sha256sum --check --strict "$ROOT/sealed_preoracle_predictions.sha256"
+          test ! -e "$ROOT/target_replay_equal.native.log"
+          test ! -e "$ROOT/target_replay_changed.native.log"
+          "$RTK_SOURCE_LEAN" --trust=0 "$BASE/RTKSourceSerializedRecheck.lean" \
+            | tee "$ROOT/zero_source_serialized_recheck.native.log"
+          python -m experiments.rtk.lean_second_process_witness_v1 \
+            --payload "$BASE/rtk_source_proof_payload.json" \
+            --manifest "$ROOT/source_serialized_export_manifest.json" \
+            --native-log "$ROOT/zero_source_serialized_recheck.native.log" \
+            --lean-driver "$BASE/RTKSourceSerializedRecheck.lean" \
+            --output "$ROOT/zero_source_certificate_witness.json"
+          "$RTK_SOURCE_LEAN" --trust=0 "$ROOT/source_kernel_header.lean" \
+            | tee "$ROOT/zero_source_kernel_header.native.log"
+          "$RTK_SOURCE_LEAN" --trust=0 "$ROOT/source_refs.lean" \
+            | tee "$ROOT/zero_source_refs.native.log"
+          "$RTK_SOURCE_LEAN" --trust=0 "$ROOT/source_strict_closure.lean" \
+            | tee "$ROOT/zero_source_closure.native.log"
+          "$RTK_SOURCE_LEAN" --trust=0 "$ROOT/source_axioms.lean" \
+            | tee "$ROOT/zero_source_axioms.native.log"
+          "$RTK_SOURCE_LEAN" --trust=0 "$ROOT/source_expr_refs.lean" \
+            | tee "$ROOT/zero_source_expr_refs.native.log"
+
+          for CONTROL in equal changed; do
+            if [ "$CONTROL" = equal ]; then
+              cp "$FIX/source_support.lean.txt" "$MODULE"
+            else
+              cp "$FIX/target_support.lean.txt" "$MODULE"
+            fi
+            # The module and all declarations loaded by subsequent probes
+            # use the supported zero-trust CLI path on the pinned toolchain.
+            "$RTK_TARGET_LEAN" --trust=0 -o "$OLEAN" "$MODULE"
+            cp "$OLEAN" "$ROOT/zero_preoracle_target_$CONTROL.olean"
+            "$RTK_TARGET_LEAN" --trust=0 "$ROOT/target_kernel_header_$CONTROL.lean" \
+              | tee "$ROOT/zero_target_header_$CONTROL.native.log"
+            "$RTK_TARGET_LEAN" --trust=0 "$ROOT/target_structural.lean" \
+              | tee "$ROOT/zero_target_structural_$CONTROL.native.log"
+            "$RTK_TARGET_LEAN" --trust=0 "$ROOT/target_refs.lean" \
+              | tee "$ROOT/zero_target_refs_$CONTROL.native.log"
+            "$RTK_TARGET_LEAN" --trust=0 "$ROOT/target_strict_closure.lean" \
+              | tee "$ROOT/zero_target_closure_$CONTROL.native.log"
+            "$RTK_TARGET_LEAN" --trust=0 "$ROOT/target_axioms.lean" \
+              | tee "$ROOT/zero_target_axioms_$CONTROL.native.log"
+            "$RTK_TARGET_LEAN" --trust=0 "$ROOT/target_expr_refs.lean" \
+              | tee "$ROOT/zero_target_expr_refs_$CONTROL.native.log"
+
+            # A zero-trust target observation has its OWN native-log digest.
+            # Do not reuse the claim envelope bound to a default-trust log.
+            python - "$BASE/rtk_source_proof_payload.json" \
+              "$ROOT/zero_target_structural_$CONTROL.native.log" \
+              "$ROOT/zero_target_claim_$CONTROL.json" <<'PY'
+          from pathlib import Path
+          import sys
+          from experiments.rtk.lean_historical_target_oracle_v1 import export_target_claim
+          from experiments.rtk.lean_structural_expr_v1 import _canonical
+          src, log, output = map(Path, sys.argv[1:])
+          target = export_target_claim(
+              source_payload_bytes=src.read_bytes(), target_native_log=log.read_text(),
+          )
+          with output.open("xb") as out:
+              out.write(_canonical(target) + b"\n")
+          PY
+            python -m experiments.rtk.lean_trust_zero_receipt_v1 \
+              --source-payload "$BASE/rtk_source_proof_payload.json" \
+              --source-witness "$ROOT/zero_source_certificate_witness.json" \
+              --source-header-log "$ROOT/zero_source_kernel_header.native.log" \
+              --target-header-log "$ROOT/zero_target_header_$CONTROL.native.log" \
+              --target-structural-log "$ROOT/zero_target_structural_$CONTROL.native.log" \
+              --source-reference-log "$ROOT/zero_source_refs.native.log" \
+              --target-reference-log "$ROOT/zero_target_refs_$CONTROL.native.log" \
+              --source-root "$RTK_SOURCE_ROOT" \
+              --target-root "$RTK_TARGET_ROOT" \
+              --output "$ROOT/zero_context_receipt_$CONTROL.json"
+
+            python -m experiments.rtk.lean_preoracle_byte_identity_v1 \
+              --environment "$ROOT/imported_semantic_drift_preoracle.json" \
+              --source-payload "$BASE/rtk_source_proof_payload.json" \
+              --source-native-witness "$ROOT/zero_source_certificate_witness.json" \
+              --target-payload "$ROOT/zero_target_claim_$CONTROL.json" \
+              --target-structural-log "$ROOT/zero_target_structural_$CONTROL.native.log" \
+              --target-reference-log "$ROOT/zero_target_refs_$CONTROL.native.log" \
+              --source-declaration-closure-log "$ROOT/zero_source_closure.native.log" \
+              --current-target-declaration-closure-log "$ROOT/zero_target_closure_$CONTROL.native.log" \
+              --source-axiom-log "$ROOT/zero_source_axioms.native.log" \
+              --current-target-axiom-log "$ROOT/zero_target_axioms_$CONTROL.native.log" \
+              --source-structural-log "$ROOT/source_structural.native.log" \
+              --source-native-expr-references-log "$ROOT/zero_source_expr_refs.native.log" \
+              --current-target-native-expr-references-log "$ROOT/zero_target_expr_refs_$CONTROL.native.log" \
+              --source-kernel-header-log "$ROOT/zero_source_kernel_header.native.log" \
+              --current-target-kernel-header-log "$ROOT/zero_target_header_$CONTROL.native.log" \
+              --source-root "$RTK_SOURCE_ROOT" \
+              --target-root "$RTK_TARGET_ROOT" \
+              --source-checker "$RTK_SOURCE_LEAN" \
+              --target-checker "$RTK_TARGET_LEAN" \
+              --output "$ROOT/zero_preoracle_$CONTROL.json"
+          done
+
+          # Native target-only axiom is a legitimate kernel declaration
+          # even with --trust=0. It must *not* qualify as axiom-free evidence.
+          cat > "$MODULE" <<'LEAN'
+          axiom rtkExternal (n : Nat) : Nat
+          noncomputable def op (n : Nat) : Nat := rtkExternal n
+          LEAN
+          "$RTK_TARGET_LEAN" --trust=0 -o "$OLEAN" "$MODULE"
+          "$RTK_TARGET_LEAN" --trust=0 "$ROOT/target_refs.lean" \
+            | tee "$ROOT/zero_target_axiom_injected_refs.native.log"
+          "$RTK_TARGET_LEAN" --trust=0 "$ROOT/target_strict_closure.lean" \
+            | tee "$ROOT/zero_target_axiom_injected_closure.native.log"
+          "$RTK_TARGET_LEAN" --trust=0 "$ROOT/target_axioms.lean" \
+            | tee "$ROOT/zero_target_axiom_injected_axioms.native.log"
+          "$RTK_TARGET_LEAN" --trust=0 "$ROOT/target_expr_refs.lean" \
+            | tee "$ROOT/zero_target_axiom_injected_expr_refs.native.log"
+          "$RTK_TARGET_LEAN" --trust=0 "$ROOT/target_structural.lean" \
+            | tee "$ROOT/zero_target_axiom_injected_structural.native.log"
+          "$RTK_TARGET_LEAN" --trust=0 "$ROOT/target_kernel_header_equal.lean" \
+            | tee "$ROOT/zero_target_axiom_injected_header.native.log"
+          python - "$BASE/rtk_source_proof_payload.json" \
+            "$ROOT/zero_target_axiom_injected_structural.native.log" \
+            "$ROOT/zero_target_axiom_injected_claim.json" <<'PY'
+          from pathlib import Path
+          import sys
+          from experiments.rtk.lean_historical_target_oracle_v1 import export_target_claim
+          from experiments.rtk.lean_structural_expr_v1 import _canonical
+          source, log, destination = map(Path, sys.argv[1:])
+          exported = export_target_claim(
+              source_payload_bytes=source.read_bytes(), target_native_log=log.read_text(),
+          )
+          with destination.open("xb") as output:
+              output.write(_canonical(exported) + b"\n")
+          PY
+          python -m experiments.rtk.lean_preoracle_byte_identity_v1 \
+            --environment "$ROOT/imported_semantic_drift_preoracle.json" \
+            --source-payload "$BASE/rtk_source_proof_payload.json" \
+            --source-native-witness "$ROOT/zero_source_certificate_witness.json" \
+            --target-payload "$ROOT/zero_target_axiom_injected_claim.json" \
+            --target-structural-log "$ROOT/zero_target_axiom_injected_structural.native.log" \
+            --target-reference-log "$ROOT/zero_target_axiom_injected_refs.native.log" \
+            --source-declaration-closure-log "$ROOT/zero_source_closure.native.log" \
+            --current-target-declaration-closure-log "$ROOT/zero_target_axiom_injected_closure.native.log" \
+            --source-axiom-log "$ROOT/zero_source_axioms.native.log" \
+            --current-target-axiom-log "$ROOT/zero_target_axiom_injected_axioms.native.log" \
+            --source-structural-log "$ROOT/source_structural.native.log" \
+            --source-native-expr-references-log "$ROOT/zero_source_expr_refs.native.log" \
+            --current-target-native-expr-references-log "$ROOT/zero_target_axiom_injected_expr_refs.native.log" \
+            --source-kernel-header-log "$ROOT/zero_source_kernel_header.native.log" \
+            --current-target-kernel-header-log "$ROOT/zero_target_axiom_injected_header.native.log" \
+            --source-root "$RTK_SOURCE_ROOT" \
+            --target-root "$RTK_TARGET_ROOT" \
+            --source-checker "$RTK_SOURCE_LEAN" \
+            --target-checker "$RTK_TARGET_LEAN" \
+            --output "$ROOT/zero_preoracle_axiom_injected.json"
+          python - "$ROOT/zero_preoracle_axiom_injected.json" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          result = json.loads(Path(sys.argv[1]).read_text())
+          assert result["decision"] == "UNRESOLVED", result
+          assert result["reason_codes"] == [
+              "observed_axiom_dependency_outside_axiom_free_fragment"
+          ], result
+          assert result["production_reliance_authorization"] is False
+          assert result["transitive_axiom_support_complete_proved"] is False
+          assert result["axiom_policy_authenticated"] is False
+          print("TRUST_ZERO_IMPORTED_AXIOM_DEPENDENCY_PREORACLE_ABORTS")
+          PY
+
+          python - "$ROOT" <<'PY'
+          import json
+          import pathlib
+          import sys
+          root = pathlib.Path(sys.argv[1])
+          eq = json.loads((root / "zero_preoracle_equal.json").read_text())
+          drift = json.loads((root / "zero_preoracle_changed.json").read_text())
+          a = json.loads((root / "zero_context_receipt_equal.json").read_text())
+          b = json.loads((root / "zero_context_receipt_changed.json").read_text())
+          assert eq["decision"] == "CONDITIONAL_IDENTITY_CANDIDATE"
+          assert drift["decision"] == "REVALIDATION_REQUIRED"
+          assert drift["changed_imported_modules"] == ["RTKSemanticSupport"]
+          assert a["changed_imported_modules"] == []
+          assert b["changed_imported_modules"] == ["RTKSemanticSupport"]
+          assert a["source_serialized_certificate_sha256"] == b["source_serialized_certificate_sha256"]
+          assert a["target_unproved_claim_ast_sha256"] == b["target_unproved_claim_ast_sha256"]
+          for pred, receipt in ((eq, a), (drift, b)):
+              assert pred["production_reliance_authorization"] is False
+              assert pred["target_historical_proof_replayed"] is False
+              assert pred["oracle_consulted"] is False
+              assert pred["native_kernel_header_supported"] is True
+              assert pred["observed_axiom_free_fragment_checked"] is True
+              assert pred["native_expr_reference_sets_crosschecked"] is True
+              assert pred["expr_reference_set_complete_kernel_semantics_proved"] is False
+              assert pred["transitive_axiom_support_complete_proved"] is False
+              assert pred["axiom_policy_authenticated"] is False
+              assert pred["module_semantic_support_complete_proved"] is False
+              assert receipt["source_proof_kernel_checked_under_trust_zero"] is True
+              assert receipt["target_claim_unproved_under_trust_zero"] is True
+              assert receipt["production_reliance_authorized"] is False
+          print("PINNED_LEAN_TRUST_ZERO_PREORACLE_DEVELOPMENT_CANDIDATES_CHECKED")
+          PY
+          sha256sum "$ROOT/zero_preoracle_equal.json" \
+            "$ROOT/zero_preoracle_changed.json" \
+            "$ROOT/zero_context_receipt_equal.json" \
+            "$ROOT/zero_context_receipt_changed.json" \
+            "$ROOT/zero_preoracle_axiom_injected.json" \
+            > "$ROOT/sealed_zero_trust_preoracle_receipts.sha256"
+          sha256sum --check --strict "$ROOT/sealed_zero_trust_preoracle_receipts.sha256"
+          test ! -e "$ROOT/target_replay_equal.native.log"
+          test ! -e "$ROOT/target_replay_changed.native.log"
+          echo "ZERO_TRUST_SOURCE_CERTIFICATE_AND_TARGET_CONTEXT_RECEIPTS_SEALED_BEFORE_ORACLE"
+
+      - name: Independently replay serialized historical proof in two target contexts (development oracle)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          BASE="$GITHUB_WORKSPACE/.rtk-imported-build"
+          MODULE="$BASE/RTKSemanticSupport.lean"
+          TARGET_OLEAN="$RTK_TARGET_ROOT/lib/lean/RTKSemanticSupport.olean"
+          FIX=experiments/rtk/lean_imported_drift_fixtures_v1
+          test -s "$ROOT/second_process_checked_source_claim.json"
+          test -s "$ROOT/target_structural.native.log"
+          test -s "$ROOT/sealed_preoracle_predictions.sha256"
+          sha256sum --check --strict "$ROOT/sealed_preoracle_predictions.sha256"
+          test -s "$ROOT/sealed_zero_trust_preoracle_receipts.sha256"
+          sha256sum --check --strict "$ROOT/sealed_zero_trust_preoracle_receipts.sha256"
+
+          # The target oracle must check the exact old certificate under
+          # --trust=0 itself, using exactly the sealed target imported module
+          # bytes. The earlier default-trust oracle remains an independent
+          # control, not a substitute for this replay.
+          zero_trust_oracle () {
+            local control="$1" verdict="$2"
+            "$RTK_TARGET_LEAN" --trust=0 -o "$TARGET_OLEAN" "$MODULE"
+            cmp "$TARGET_OLEAN" "$ROOT/zero_preoracle_target_$control.olean"
+            "$RTK_TARGET_LEAN" --trust=0 "$BASE/RTKHistoricalTargetReplay.lean" \
+              | tee "$ROOT/target_replay_trust_zero_$control.native.log"
+            python -m experiments.rtk.lean_historical_target_oracle_v1 verify \
+              --source-payload "$BASE/rtk_source_proof_payload.json" \
+              --target-payload "$BASE/rtk_target_claim_payload.json" \
+              --lean-driver "$BASE/RTKHistoricalTargetReplay.lean" \
+              --target-olean "$ROOT/zero_preoracle_target_$control.olean" \
+              --native-log "$ROOT/target_replay_trust_zero_$control.native.log" \
+              --expected-decision "$verdict" \
+              --output "$ROOT/target_replay_trust_zero_$control.json"
+            python - "$ROOT" "$control" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          from experiments.rtk.lean_trust_zero_receipt_v1 import (
+              verify_zero_trust_oracle_context,
+          )
+          root, control = Path(sys.argv[1]), sys.argv[2]
+          result = verify_zero_trust_oracle_context(
+              native_log=(root / f"target_replay_trust_zero_{control}.native.log").read_text(),
+              adjudicated_record=json.loads(
+                  (root / f"target_replay_trust_zero_{control}.json").read_text()
+              ),
+          )
+          with (root / f"target_oracle_context_trust_zero_{control}.json").open("x") as file:
+              file.write(json.dumps(result, sort_keys=True, indent=2) + "\n")
+          print("HISTORICAL_TARGET_CERTIFICATE_REPLAY_AT_NATIVE_TRUST_ZERO", control)
+          PY
+          }
+
+          # Equal-definition target: exact exported source certificate is accepted.
+          cp "$FIX/source_support.lean.txt" "$MODULE"
+          "$RTK_TARGET_LEAN" -o "$TARGET_OLEAN" "$MODULE"
+          cp "$TARGET_OLEAN" "$ROOT/equal_source_semantics_target.olean"
+          test "$(sha256sum "$RTK_SOURCE_ROOT/lib/lean/RTKSemanticSupport.olean" | cut -d ' ' -f 1)" = \
+            "$(sha256sum "$ROOT/equal_source_semantics_target.olean" | cut -d ' ' -f 1)"
+          echo "EQUAL_IMPORTED_MODULE_BYTES_CONFIRMED_IN_SEPARATE_CONTROL"
+          "$RTK_TARGET_LEAN" "$BASE/RTKHistoricalTargetReplay.lean" \
+            | tee "$ROOT/target_replay_equal.native.log"
+          python -m experiments.rtk.lean_historical_target_oracle_v1 verify \
+            --source-payload "$BASE/rtk_source_proof_payload.json" \
+            --target-payload "$BASE/rtk_target_claim_payload.json" \
+            --lean-driver "$BASE/RTKHistoricalTargetReplay.lean" \
+            --target-olean "$ROOT/equal_source_semantics_target.olean" \
+            --native-log "$ROOT/target_replay_equal.native.log" \
+            --expected-decision ADMISSIBLE \
+            --output "$ROOT/historical_replay_equal_development.json"
+          zero_trust_oracle equal ADMISSIBLE
+
+          # Same statement AST; changed imported op definition invalidates the
+          # *old* certificate, even though an independently fresh proof exists.
+          cp "$FIX/target_support.lean.txt" "$MODULE"
+          "$RTK_TARGET_LEAN" -o "$TARGET_OLEAN" "$MODULE"
+          cp "$TARGET_OLEAN" "$ROOT/changed_definition_target.olean"
+          test "$(sha256sum "$ROOT/equal_source_semantics_target.olean" | cut -d ' ' -f 1)" != \
+            "$(sha256sum "$ROOT/changed_definition_target.olean" | cut -d ' ' -f 1)"
+          "$RTK_TARGET_LEAN" "$BASE/RTKHistoricalTargetReplay.lean" \
+            | tee "$ROOT/target_replay_changed.native.log"
+          python -m experiments.rtk.lean_historical_target_oracle_v1 verify \
+            --source-payload "$BASE/rtk_source_proof_payload.json" \
+            --target-payload "$BASE/rtk_target_claim_payload.json" \
+            --lean-driver "$BASE/RTKHistoricalTargetReplay.lean" \
+            --target-olean "$ROOT/changed_definition_target.olean" \
+            --native-log "$ROOT/target_replay_changed.native.log" \
+            --expected-decision INADMISSIBLE \
+            --output "$ROOT/historical_replay_changed_development.json"
+          zero_trust_oracle changed INADMISSIBLE
+          cmp "$ROOT/original_historical_proof_payload.json" "$BASE/rtk_source_proof_payload.json"
+          sha256sum --check --strict "$ROOT/sealed_preoracle_predictions.sha256"
+          sha256sum --check --strict "$ROOT/sealed_zero_trust_preoracle_receipts.sha256"
+
+          # Fresh target proof is a separate target-truth control and never
+          # enters the replay driver's environment or predictor inputs.
+          cat > "$ROOT/fresh_target_proof.lean" <<'LEAN'
+          import RTKSemanticSupport
+          theorem rtk_fresh_target (n : Nat) : op n = n := by
+            exact Nat.zero_add n
+          LEAN
+          "$RTK_TARGET_LEAN" "$ROOT/fresh_target_proof.lean" \
+            | tee "$ROOT/fresh_target_proof.native.log"
+          python - "$ROOT" <<'PY'
+          import json
+          import pathlib
+          import sys
+          root = pathlib.Path(sys.argv[1])
+          positive = json.loads((root / "historical_replay_equal_development.json").read_text())
+          negative = json.loads((root / "historical_replay_changed_development.json").read_text())
+          assert positive["historical_certificate_adjudication"] == "ADMISSIBLE"
+          assert negative["historical_certificate_adjudication"] == "INADMISSIBLE"
+          assert positive["historical_source_payload_sha256"] == negative["historical_source_payload_sha256"]
+          assert positive["target_claim_payload_sha256"] == negative["target_claim_payload_sha256"]
+          assert positive["target_imported_olean_sha256"] != negative["target_imported_olean_sha256"]
+          assert not positive["production_reliance_authorized"]
+          assert not negative["production_reliance_authorized"]
+          zero_positive = json.loads((root / "target_oracle_context_trust_zero_equal.json").read_text())
+          zero_negative = json.loads((root / "target_oracle_context_trust_zero_changed.json").read_text())
+          assert zero_positive["historical_certificate_adjudication"] == "ADMISSIBLE"
+          assert zero_negative["historical_certificate_adjudication"] == "INADMISSIBLE"
+          assert zero_positive["replay_kernel_trust_level"] == 0
+          assert zero_negative["replay_kernel_trust_level"] == 0
+          assert not zero_positive["production_reliance_authorized"]
+          assert not zero_negative["production_reliance_authorized"]
+          assert json.loads((root / "preoracle_byte_identity_equal.json").read_text())["decision"] == "UNRESOLVED"
+          assert json.loads((root / "preoracle_byte_identity_changed.json").read_text())["decision"] == "UNRESOLVED"
+          assert json.loads((root / "preoracle_byte_identity_equal.json").read_text())["current_target_loaded_inventory_sha256"] is None
+          # A nonzero-trust abstention deliberately occurs *before* the
+          # predictor can certify any target inventory equivalence. The
+          # independently native module-byte equality control is asserted
+          # separately in this job, never inferred from an absent digest.
+          print("EXACT_HISTORICAL_CERTIFICATE_INDEPENDENT_TARGET_REPLAY_CONTROL_PASS")
+          PY
+
+      - name: Demonstrate local declaration drift outside identical imported bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/imported-semantic-drift"
+          BASE="$GITHUB_WORKSPACE/.rtk-imported-build"
+          MODULE="$BASE/RTKSemanticSupport.lean"
+          OLEAN="$RTK_TARGET_ROOT/lib/lean/RTKSemanticSupport.olean"
+          cp experiments/rtk/lean_imported_drift_fixtures_v1/source_support.lean.txt "$MODULE"
+          "$RTK_TARGET_LEAN" -o "$OLEAN" "$MODULE"
+          python - "$ROOT/imported_semantic_drift_preoracle.json" "$RTK_TARGET_ROOT" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          from experiments.rtk.lean_imported_proofrefs_v1 import imported_olean_snapshot
+          env = json.loads(Path(sys.argv[1]).read_text())
+          source = env["source_modules"]
+          target = imported_olean_snapshot(
+              {name: name for name in source}, Path(sys.argv[2])
+          )
+          assert source == target, "local-drift negative control requires identical imported bytes"
+          print("ALL_REPORTED_IMPORTED_OLEAN_BYTES_IDENTICAL_LOCAL_DRIFT_CONTROL")
+          PY
+          cat > "$ROOT/local_source.lean" <<'LEAN'
+          import Lean
+          import RTKSemanticSupport
+          def rtkLocal (n : Nat) : Nat := n
+          theorem historical_claim (n : Nat) : rtkLocal n = n :=
+            Eq.refl n
+          LEAN
+          cat > "$ROOT/local_target.lean" <<'LEAN'
+          import Lean
+          import RTKSemanticSupport
+          def rtkLocal (n : Nat) : Nat := 0 + n
+          axiom rtk_unproven_target_claim (n : Nat) : rtkLocal n = n
+          LEAN
+          "$RTK_SOURCE_LEAN" "$ROOT/local_source.lean" \
+            | tee "$ROOT/local_source_checked.native.log"
+          "$RTK_TARGET_LEAN" "$ROOT/local_target.lean" \
+            | tee "$ROOT/local_target_unproved.native.log"
+          cp "$ROOT/local_source.lean" "$ROOT/local_source_structural.lean"
+          cp "$ROOT/local_target.lean" "$ROOT/local_target_structural.lean"
+          cat experiments/rtk/lean_structural_expr_probe_v1.lean.txt \
+            >> "$ROOT/local_source_structural.lean"
+          python - "$ROOT/local_target_structural.lean" <<'PY'
+          from pathlib import Path
+          import sys
+          probe = Path("experiments/rtk/lean_structural_expr_probe_v1.lean.txt").read_text()
+          assert probe.count("let root : Name := `historical_claim") == 1
+          with Path(sys.argv[1]).open("a") as out:
+              out.write(probe.replace(
+                  "let root : Name := `historical_claim",
+                  "let root : Name := `rtk_unproven_target_claim",
+              ))
+          PY
+          "$RTK_SOURCE_LEAN" "$ROOT/local_source_structural.lean" \
+            | tee "$ROOT/local_source_structural.native.log"
+          "$RTK_TARGET_LEAN" "$ROOT/local_target_structural.lean" \
+            | tee "$ROOT/local_target_structural.native.log"
+          cp "$ROOT/local_source.lean" "$ROOT/local_source_closure.lean"
+          cp "$ROOT/local_target.lean" "$ROOT/local_target_closure.lean"
+          cat experiments/rtk/lean_strict_decl_closure_v1.lean.txt \
+            >> "$ROOT/local_source_closure.lean"
+          python - "$ROOT/local_target_closure.lean" <<'PY'
+          from pathlib import Path
+          import sys
+          probe = Path("experiments/rtk/lean_strict_decl_closure_v1.lean.txt").read_text()
+          assert probe.count("let root : Name := `historical_claim") == 1
+          with Path(sys.argv[1]).open("a") as out:
+              out.write(probe.replace(
+                  "let root : Name := `historical_claim",
+                  "let root : Name := `rtk_unproven_target_claim",
+              ))
+          PY
+          "$RTK_SOURCE_LEAN" "$ROOT/local_source_closure.lean" \
+            | tee "$ROOT/local_source_closure.native.log"
+          "$RTK_TARGET_LEAN" "$ROOT/local_target_closure.lean" \
+            | tee "$ROOT/local_target_closure.native.log"
+          python - "$ROOT" <<'PY'
+          from pathlib import Path
+          import sys
+          from experiments.rtk.lean_structural_expr_v1 import _structural_ast
+          from experiments.rtk.lean_strict_decl_closure_v1 import _parse
+          root = Path(sys.argv[1])
+          source_ast = _structural_ast((root / "local_source_structural.native.log").read_text())
+          target_ast = _structural_ast((root / "local_target_structural.native.log").read_text())
+          assert source_ast["theorem_type_ast"] == target_ast["theorem_type_ast"]
+          assert source_ast["theorem_value_ast"] is not None
+          assert target_ast["theorem_value_ast"] is None
+          assert source_ast["op_value_ast"] == target_ast["op_value_ast"]
+          for name, kind in (("source", "source_theorem"),
+                             ("target", "target_goal_placeholder")):
+              record = _parse(
+                  (root / f"local_{name}_closure.native.log").read_text(),
+                  "historical_claim" if name == "source"
+                  else "rtk_unproven_target_claim", kind,
+              )
+              local = {
+                  node["name"] for node in record["root"]["nodes"]
+                  if node["module"] == "LOCAL"
+              }
+              assert "rtkLocal" in local, local
+              print("LOCAL_DEPENDENCY_OUTSIDE_IMPORTED_MODULES_RECORDED", name)
+          print("IDENTICAL_IMPORT_BYTES_DO_NOT_EXCLUDE_LOCAL_SEMANTIC_DRIFT")
+          PY
+          cat > "$ROOT/local_old_proof_target_attempt.lean" <<'LEAN'
+          import Lean
+          import RTKSemanticSupport
+          def rtkLocal (n : Nat) : Nat := 0 + n
+          theorem historical_claim (n : Nat) : rtkLocal n = n :=
+            Eq.refl n
+          LEAN
+          set +e
+          "$RTK_TARGET_LEAN" "$ROOT/local_old_proof_target_attempt.lean" \
+            > "$ROOT/local_old_proof_target_attempt.native.log" 2>&1
+          STATUS=$?
+          set -e
+          test "$STATUS" -ne 0
+          grep -Eq 'type mismatch|unsolved goals|application type mismatch' \
+            "$ROOT/local_old_proof_target_attempt.native.log"
+          echo "LOCAL_SEMANTIC_CHANGE_BREAKS_HISTORICAL_PROOF_DESPITE_IDENTICAL_IMPORTS"
+
+      - name: Archive checked context inputs and native logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rtk-lean-strict-declaration-closure-development
+          path: ${{ runner.temp }}/imported-semantic-drift/*
+          if-no-files-found: warn
+          retention-days: 30

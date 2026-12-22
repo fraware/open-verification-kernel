@@ -13,7 +13,7 @@ def _install_isolation_audit_hook() -> None:
     """Enforce worker restrictions inside the Python evaluator process.
 
     Python audit hooks cover interpreter-level file opens, socket operations and
-    subprocess creation. This is not advertised as a container boundary; it is
+    selected process-creation operations. This is not a native-code or OS boundary; it is
     the enforcement mechanism for the ``local-subprocess.v2`` Python profile.
     """
     deny_network = os.environ.get("OVK_WORKER_DENY_NETWORK") == "1"
@@ -33,6 +33,11 @@ def _install_isolation_audit_hook() -> None:
     }
 
     def audit(event: str, args: tuple[object, ...]) -> None:
+        if (deny_network or deny_writes) and (
+            event in {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.fork", "os.forkpty"}
+            or event.startswith("os.spawn")
+        ):
+            raise PermissionError(f"OVK worker process creation denied: {event}")
         if deny_network and (event in network_events or event.startswith("socket.")):
             raise PermissionError(f"OVK worker network access denied: {event}")
         if deny_writes and event == "open":
@@ -46,6 +51,7 @@ def _install_isolation_audit_hook() -> None:
         if deny_writes and event in {
             "os.remove", "os.rename", "os.rmdir", "os.mkdir", "os.link", "os.symlink",
             "shutil.copyfile", "shutil.copymode", "shutil.copystat",
+            "os.chmod", "os.chown", "os.utime", "os.truncate", "os.setxattr", "os.removexattr",
         }:
             raise PermissionError(f"OVK worker filesystem mutation denied: {event}")
 

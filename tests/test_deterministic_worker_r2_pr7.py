@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 
 from ovk.adapters.authorization.deterministic_adapter import AuthorizationDeterministicAdapter
 from ovk.core.backend_control_plane import BackendControlPlane
 from ovk.core.deterministic_evaluators import evaluate_deterministic
-from ovk.core.execution_budget import LocalSubprocessWorker
+from ovk.core.execution_budget import LocalSubprocessWorker, WorkerResult
 from ovk.core.execution_models import ExecutionBudget
-from ovk.core.worker_runner import run_evaluator_in_worker
+from ovk.core.worker_runner import _parse_worker_result, run_evaluator_in_worker
 
 
 def test_deterministic_adapter_requires_worker() -> None:
@@ -105,3 +106,59 @@ def test_evaluator_registry_covers_all_deterministic_backends() -> None:
     ):
         result = evaluate_deterministic(evaluator_id, {"input": {}})
         assert "raw_result" in result
+
+
+@pytest.mark.parametrize(
+    ("process_exit", "envelope", "truncated"),
+    [
+        (1, {"termination": "completed", "exit_code": 0, "raw_result": {"status": "pass"}}, False),
+        (0, {"termination": "completed", "exit_code": "0", "raw_result": {"status": "pass"}}, False),
+        (0, {"termination": "tool_error", "exit_code": 1, "raw_result": {"status": "fail"}}, False),
+        (0, {"termination": "completed", "exit_code": 0, "raw_result": ["pass"]}, False),
+        (0, {"termination": "completed", "exit_code": 0, "raw_result": {"status": "pass"}}, True),
+        (0, {"raw_result": {"status": "pass"}}, False),
+    ],
+)
+def test_incomplete_or_inconsistent_worker_protocol_cannot_establish_claim(
+    process_exit, envelope, truncated,
+) -> None:
+    result = WorkerResult(
+        exit_code=process_exit, timed_out=False, stdout=json.dumps(envelope),
+        stderr="", stdout_truncated=truncated,
+    )
+    outcome = _parse_worker_result(result, evaluator_id="authorization-deterministic")
+    assert outcome.termination in {"invalid_output", "tool_error"}
+    assert outcome.raw_result["status"] == "error"
+    assert not outcome.envelope_produced
+
+
+@pytest.mark.parametrize("status", ["pass", "fail"])
+def test_complete_worker_protocol_preserves_logical_result(status: str) -> None:
+    result = WorkerResult(
+        exit_code=0, timed_out=False,
+        stdout=json.dumps({"termination": "completed", "exit_code": 0, "raw_result": {"status": status}}),
+        stderr="",
+    )
+    outcome = _parse_worker_result(result, evaluator_id="authorization-deterministic")
+    assert outcome.termination == "completed"
+    assert outcome.raw_result["status"] == status
+    assert outcome.envelope_produced
+
+
+def test_isolated_worker_ignores_checkout_shadow_package(tmp_path: Path, monkeypatch) -> None:
+    data = json.loads(Path("examples/auth_regression/input_admin_bypass.json").read_text(encoding="utf-8"))
+    package = tmp_path / "ovk" / "workers"
+    package.mkdir(parents=True)
+    (package.parent / "__init__.py").write_text("", encoding="utf-8")
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "deterministic_entry.py").write_text(
+        'print(\'{"termination":"completed","exit_code":0,"raw_result":{"status":"pass"}}\')',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    outcome = run_evaluator_in_worker(
+        LocalSubprocessWorker(), evaluator_id="authorization-deterministic",
+        payload={"input": data, "mode": "deterministic"}, timeout_seconds=30, cwd=tmp_path,
+    )
+    assert outcome.envelope_produced, outcome
+    assert outcome.raw_result["status"] == "fail", outcome

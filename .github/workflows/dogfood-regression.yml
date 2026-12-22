@@ -4,6 +4,13 @@ on:
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/external-validation.yml'
+      - '.github/workflows/dogfood-regression.yml'
+      - 'benchmarks/external_validation/scenarios.json'
+      - 'tests/test_operational_workflow_contract.py'
+      - 'action.yml'
 
 permissions:
   contents: read
@@ -34,6 +41,7 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
           scenarios = json.loads(Path("benchmarks/external_validation/scenarios.json").read_text())
@@ -41,13 +49,15 @@ jobs:
           match = next(s for s in scenarios["scenarios"] if s["id"] == target)
 
           def emit(name: str, value: str) -> None:
-              with open("${GITHUB_OUTPUT}", "a", encoding="utf-8") as handle:
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
                   handle.write(f"{name}={value}\n")
 
           emit("mode", match.get("mode", "advisory"))
           emit("expected_recommendation", match.get("expected_recommendation", ""))
           emit("expect_exit_code", str(match.get("expect_exit_code", 0)))
           emit("validate_bundle", str(match.get("validate_bundle", False)).lower())
+          emit("expected_check_emitted", str(match.get("expected_check_emitted", False)).lower())
+          emit("expect_action_local_result", str(match.get("expect_action_local_result", True)).lower())
 
           inputs = dict(match.get("action_inputs", {}))
           flat_fallback = {
@@ -76,7 +86,9 @@ jobs:
           bundle-output-dir: ${{ steps.scenario.outputs.bundle_output_dir || 'dogfood-regression-bundle' }}
           emit-check: ${{ steps.scenario.outputs.emit_check || 'false' }}
           post-comment: 'false'
-        continue-on-error: ${{ steps.scenario.outputs.expect_exit_code != '0' }}
+        # Capture *both* expected and unexpected Action failures; the next
+        # assertion checks the raw outcome against the scenario oracle.
+        continue-on-error: true
       - name: Assert scenario recommendation and exit behavior
         run: |
           python - <<'PY'
@@ -87,21 +99,52 @@ jobs:
           expected = "${{ steps.scenario.outputs.expected_recommendation }}"
           expect_exit = int("${{ steps.scenario.outputs.expect_exit_code }}")
           outcome = "${{ steps.ovk.outcome }}"
+          action_recommendation = "${{ steps.ovk.outputs.recommendation }}"
+          action_exit_code = "${{ steps.ovk.outputs.exit_code }}"
+          local_recommendation = "${{ steps.ovk.outputs.local_recommendation }}"
+          local_exit_code = "${{ steps.ovk.outputs.local_exit_code }}"
+          local_result_available = "${{ steps.ovk.outputs.local_result_available }}"
+          check_emitted = "${{ steps.ovk.outputs.check_emitted }}"
+          expect_emission = "${{ steps.scenario.outputs.expected_check_emitted }}"
           actual_exit = 0 if outcome == "success" else 1
-
+          expect_local = "${{ steps.scenario.outputs.expect_action_local_result }}"
+          assert expect_local in {"true", "false"}, expect_local
+          assert action_recommendation == "require_human_review" and action_exit_code == "2"
+          assert check_emitted == expect_emission == "false"
           evidence_paths = [
               Path("ovk-evidence.json"),
               Path("external-validation-mvp-bundle/ovk-evidence.json"),
+              Path("external-validation-bundle/ovk-evidence.json"),
               Path("dogfood-regression-bundle/ovk-evidence.json"),
           ]
-          evidence_path = next((path for path in evidence_paths if path.exists()), None)
-          assert evidence_path is not None, "expected ovk-evidence.json artifact"
-          recommendation = json.loads(evidence_path.read_text(encoding="utf-8"))["decision"]["merge_recommendation"]
-          assert recommendation == expected, f"expected recommendation {expected}, got {recommendation}"
-          assert actual_exit == (0 if expect_exit == 0 else 1), (
-              f"expected exit behavior {expect_exit}, step outcome was {outcome}"
-          )
-          print(f"scenario ${{ matrix.scenario }} passed: {recommendation}, exit={actual_exit}")
+          if expect_local == "false":
+              import subprocess
+              import tempfile
+              assert outcome == "failure"
+              assert local_result_available == "false"
+              assert local_recommendation == "require_human_review" and local_exit_code == "2"
+              assert not any(path.exists() for path in evidence_paths)
+              assert not Path("ovk-source-binding.json").exists()
+              with tempfile.TemporaryDirectory() as output:
+                  result = subprocess.run(["ovk", "check", "--diff",
+                      "examples/ci_secrets/workflow_secrets_on_pr.diff", "--strict",
+                      "--no-cache", "--output-dir", output], check=False)
+                  assert result.returncode == expect_exit == 1
+                  evidence_path = Path(output) / "ovk-evidence.json"
+                  recommendation = json.loads(evidence_path.read_text(encoding="utf-8"))["decision"]["merge_recommendation"]
+                  assert recommendation == expected == "block"
+                  subprocess.run(["ovk", "evidence-quality", str(evidence_path)], check=True)
+          else:
+              assert local_result_available == "true"
+              evidence_path = next((path for path in evidence_paths if path.exists()), None)
+              assert evidence_path is not None, "expected fresh evidence"
+              recommendation = json.loads(evidence_path.read_text(encoding="utf-8"))["decision"]["merge_recommendation"]
+              assert recommendation == expected
+              assert local_recommendation == recommendation
+              assert local_exit_code in {"0", "1", "2"}
+              assert local_exit_code == {"allow": "0", "block": "1", "require_human_review": "2"}[recommendation]
+              assert actual_exit == expect_exit == 0
+          print(f"scenario ${{ matrix.scenario }} passed: {recommendation}, action outcome={outcome}")
           PY
       - name: Validate MVP bundle when required
         if: steps.scenario.outputs.validate_bundle == 'true'
@@ -120,9 +163,10 @@ jobs:
         run: |
           python - <<'PY'
           from ovk.core.evidence_quality import build_evidence_quality_report
+          from pathlib import Path
           from ovk.core.json_io import read_json_file
           from ovk.core.models import EvidenceBundle
-          bundle = EvidenceBundle.model_validate(read_json_file("examples/evidence_quality/adversarial_allow_with_fail.json"))
+          bundle = EvidenceBundle.model_validate(read_json_file(Path("examples/evidence_quality/adversarial_allow_with_fail.json")))
           assert not build_evidence_quality_report(bundle).passed
           print("forged bundle correctly rejected")
           PY
@@ -133,7 +177,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Document release pin consumer path
         run: |
-          echo "Fork consumers should pin: uses: fraware/open-verification-kernel@v1.2.0"
+          echo "Local regression is not independent consumer verification; a historical v1.2.1 tag does not authenticate source"
           test -f examples/github_workflows/external_consumer.yml
 
   attestation_smoke:

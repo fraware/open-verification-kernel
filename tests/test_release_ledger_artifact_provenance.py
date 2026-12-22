@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+
+import pytest
 from pathlib import Path
 from typing import Any
 
@@ -388,7 +390,12 @@ def test_holdout_aggregate_artifact_parser_validates_schema(tmp_path: Path) -> N
     assert observed["verified_source_sha_present"] is False
 
 
-def test_consumer_artifact_parser_hashes_exact_source_bound_evidence(tmp_path: Path) -> None:
+def test_consumer_artifact_parser_hashes_exact_source_bound_evidence(tmp_path: Path, monkeypatch) -> None:
+    raw = f"jobs:\n  verify:\n    steps:\n      - uses: fraware/open-verification-kernel@{SHA}\n".encode()
+    monkeypatch.setattr(
+        "scripts.verify_release_ledger_github._read_consumer_workflows_at_commit",
+        lambda repo, sha: {".github/workflows/ovk.yml": raw},
+    )
     roots: dict[str, Path] = {}
     expected: dict[str, str] = {}
     for index, (repo_name, char) in enumerate(
@@ -398,6 +405,7 @@ def test_consumer_artifact_parser_hashes_exact_source_bound_evidence(tmp_path: P
         root.mkdir()
         path = root / f"consumer-pin-{repo_name.replace('/', '_')}.json"
         payload = _consumer(repo_name, char)
+        payload["workflow_digests"][0]["sha256"] = hashlib.sha256(raw).hexdigest()
         expected[repo_name] = _write_json(path, payload)
         roots[root.name] = root
     observed = _inspect_consumer_pin_artifacts(roots)
@@ -406,6 +414,19 @@ def test_consumer_artifact_parser_hashes_exact_source_bound_evidence(tmp_path: P
     assert {
         item["consumer_source_sha"] for item in observed["consumers"]
     } == {"6" * 40, "7" * 40}
+    # A well-formed artifact with a self-asserted hash is insufficient.
+    monkeypatch.setattr(
+        "scripts.verify_release_ledger_github._read_consumer_workflows_at_commit",
+        lambda repo, sha: {".github/workflows/ovk.yml": raw + b"# changed\n"},
+    )
+    with pytest.raises(RuntimeError, match="digests disagree"):
+        _inspect_consumer_pin_artifacts(roots)
+    monkeypatch.setattr(
+        "scripts.verify_release_ledger_github._read_consumer_workflows_at_commit",
+        lambda repo, sha: {".github/workflows/ovk.yml": raw.replace(SHA.encode(), b"main")},
+    )
+    with pytest.raises(RuntimeError, match="live consumer pin validation failed"):
+        _inspect_consumer_pin_artifacts(roots)
 
 
 def test_local_distribution_resolver_requires_exactly_one_each(tmp_path: Path) -> None:
@@ -506,9 +527,14 @@ def test_consumer_workflow_records_immutable_checkout_source_sha() -> None:
     text = (REPO / ".github/workflows/consumer-pin-verification.yml").read_text(
         encoding="utf-8"
     )
-    assert 'CONSUMER_SOURCE_SHA="$(git rev-parse HEAD)"' in text
-    assert '"consumer_source_sha": consumer_source_sha' in text
+    assert "verify_consumer_workflow_pins.py" in text
+    assert "persist-credentials: false" in text
+    assert "scripts/assert_ovk_pin.py" not in text
+    assert 'test "$OVK_SHA" = "$VERIFIER_SHA"' in text
     assert "if-no-files-found: error" in text
+    helper = (REPO / "scripts/verify_consumer_workflow_pins.py").read_text(encoding="utf-8")
+    assert '"consumer_source_sha": consumer_source_sha' in helper
+    assert 'committed_workflows(args.consumer_dir, consumer_source_sha)' in helper
 
 def test_aggregate_prediction_digest_mismatch_cannot_authorize() -> None:
     def mismatched_artifacts(repository: str, run_id: int, workflow: str) -> dict[str, Any]:

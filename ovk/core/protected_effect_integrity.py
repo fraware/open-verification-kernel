@@ -16,6 +16,7 @@ No merge decision is produced here.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -479,7 +480,9 @@ def _path_missing_status(
     return "violated" if _path_is_complete(ir, path) else "unknown"
 
 
-def compile_protected_effect_integrity(ir: AssuranceIR) -> list[ProtectedEffectIntegrityObligation]:
+def compile_protected_effect_integrity(
+    ir: AssuranceIR, *, protected_effect_ids: Iterable[str] | None = None,
+) -> list[ProtectedEffectIntegrityObligation]:
     """Compile one path-universal obligation per protected effect.
 
     Protected Effect Integrity is universal over execution paths. Within each
@@ -496,11 +499,18 @@ def compile_protected_effect_integrity(ir: AssuranceIR) -> list[ProtectedEffectI
     obligations: list[ProtectedEffectIntegrityObligation] = []
 
     guards_by_id = {guard.guard_id: guard for guard in ir.guards}
+    requested = set(protected_effect_ids) if protected_effect_ids is not None else None
+    if requested is not None:
+        unknown = requested - {effect.protected_effect_id for effect in ir.protected_effects}
+        if unknown:
+            raise ValueError("unknown protected effect ids: " + ", ".join(sorted(unknown)))
 
     for effect in sorted(
         ir.protected_effects,
         key=lambda item: item.protected_effect_id,
     ):
+        if requested is not None and effect.protected_effect_id not in requested:
+            continue
         paths = _paths_for_effect(ir, effect)
         checks: list[IntegrityCheck] = []
 
