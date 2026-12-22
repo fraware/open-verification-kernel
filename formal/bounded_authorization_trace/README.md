@@ -168,3 +168,24 @@ remain unproved. See PYTHON_CORE_REFINEMENT.md and issue #239.
 ## Canonical Lean-owned generated source
 
 A new experimental [Lean-owned FastAPI source generator](CANONICAL_FASTAPI_SOURCE.md) takes a fixed typed PythonCore command term as authoritative input, emits exact Python bytes, and proves a universal unauthorized-write exclusion theorem for the canonical guarded-write model. CI checks the generator's exact bytes against both committed fixtures and exact Git blobs, then validates actual runtime behavior separately. This establishes source-byte provenance, not general CPython/FastAPI interpreter soundness, imported authentication provider security, or OVK Assurance IR correspondence. Normal production/release authority is unchanged.
+
+## Interpreting the integrated experiments
+
+| Evidence | Scope |
+| --- | --- |
+| [Temporal model](TEMPORAL_EFFECT_SOUNDNESS.md) | Lean checks the transition system and its authorization predicate. |
+| [Transactional reference](TRANSACTIONAL_EFFECT_CONTRACT.md) | Differential schedules compare observed SQLite effects with an executable model. |
+| [Linux isolation](OS_EFFECT_ISOLATION.md) | Separate identities restrict direct database access under the tested permissions. |
+| [Administrative control](AUTHENTICATED_ADMIN_CONTRACT.md) | Test authorities exercise signed provisioning, revocation and dispatch ordering. |
+
+For a capability subject to revocation, the relevant ordering is the
+serialization of the revocation and protected write. Sending a revocation
+request alone establishes no ordering. A later revocation leaves earlier
+committed effects intact.
+
+Treat the Python implementation, SQLite transaction semantics, cryptographic
+libraries, clock, supervisor, key custody and operating system as trusted
+components. The runtime-to-Lean and source-to-OVK correspondence obligations
+are open in [#239](https://github.com/fraware/open-verification-kernel/issues/239).
+Independent review, external key governance and deployment evidence are
+separate from these tests. See [#246](https://github.com/fraware/open-verification-kernel/issues/246).
